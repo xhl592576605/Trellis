@@ -1,0 +1,8 @@
+{
+  "version": "0.7.6",
+  "description": "Add a project ledger for bugs and requirements",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- Manage bugs and requirements with `trellis ledger` or the bundled `trellis-ledger` skill. In Pi, open `/trellis-ledger` to browse and select entries.\n- Preview candidates from a project-configured source, register selected entries, and link them to a current or new task.\n- Archive entries individually while keeping their IDs and task references available for lookup. Task activation and archival preserve ledger states.",
+  "migrations": []
+}

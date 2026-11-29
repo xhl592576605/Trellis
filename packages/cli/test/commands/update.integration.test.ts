@@ -256,6 +256,31 @@ describe("update() integration", () => {
     expect(entries.filter((e) => e.startsWith(".backup-")).length).toBe(0);
   });
 
+  it("installs the ledger prompt, skill and source guide on a pre-ledger Pi project", async () => {
+    await init({ yes: true, force: true, pi: true });
+    const files = [
+      ".pi/prompts/trellis-ledger.md",
+      ".agents/skills/trellis-ledger/SKILL.md",
+      ".agents/skills/trellis-ledger/references/fetch-script.md",
+    ];
+    const installed = files.map(readProjectFile);
+    let hashes = readHashesV2(hashFilePath());
+    for (const file of files) {
+      fs.unlinkSync(projectFile(file));
+      hashes = removeHashEntry(hashes, file);
+    }
+    writeHashesV2(hashFilePath(), hashes);
+
+    await update({ yes: true });
+
+    expect(files.map(readProjectFile)).toEqual(installed);
+    expect(
+      fs
+        .readdirSync(projectFile(".agents/skills"))
+        .filter((name) => name.startsWith("trellis-ledger")),
+    ).toEqual(["trellis-ledger"]);
+  });
+
   it("#1b current OpenCode templates are not classified as deprecated", async () => {
     const startPath = ".opencode/commands/trellis/start.md";
     await init({ yes: true, force: true, opencode: true });

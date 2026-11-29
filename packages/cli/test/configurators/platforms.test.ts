@@ -48,6 +48,7 @@ import {
 
 const BUNDLED_SKILL_NAMES = [
   "trellis-channel",
+  "trellis-ledger",
   "trellis-meta",
   "trellis-session-insight",
   "trellis-spec-bootstrap",
@@ -1373,6 +1374,14 @@ describe("configurePlatform", () => {
     expect(templates?.get(".pi/prompts/trellis-start.md")).toBeDefined();
     expect(templates?.get(".pi/prompts/trellis-finish-work.md")).toBeDefined();
     expect(templates?.get(".pi/prompts/trellis-continue.md")).toBeDefined();
+    expect(templates?.get(".pi/prompts/trellis-ledger.md")).toContain(
+      "trellis-ledger",
+    );
+    expect(
+      templates?.has(
+        ".agents/skills/trellis-ledger/references/fetch-script.md",
+      ),
+    ).toBe(true);
     expect(
       templates?.get(".agents/skills/trellis-check/SKILL.md"),
     ).toBeDefined();

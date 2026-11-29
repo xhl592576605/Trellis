@@ -9,10 +9,12 @@ Trellis/
 ├── packages/cli/                  # trellis-wiki CLI 包
 │   ├── src/cli/                   # commander 入口（trellis-wiki/trellis/tl 三 bin 同源）
 │   ├── src/commands/              # init / update / upgrade / uninstall / ablate / mem / channel…
-│   │   └── channel/               # 多 agent 协作运行时（store、supervisor、adapters）
+│   │   ├── channel/               # 多 agent 协作运行时（store、supervisor、adapters）
+│   │   └── ledger/                # 项目台账 CLI、脚本候选和任务关联
 │   ├── src/utils/storage-update.ts # 普通 update 与存储迁移共用的产品快照、精确提交及失败恢复
 │   ├── src/configurators/         # 各 AI 平台接入；collectTemplates 是文件清单唯一来源
 │   ├── src/templates/             # 分发模板（trellis 脚本、common skills、各平台目录）
+│   │   ├── common/bundled-skills/ # 跨平台技能，含统一台账技能 trellis-ledger 及按需加载的数据源配置说明
 │   │   └── trellis/scripts/       # 随项目安装的 Python（与外部存储 scripts 保持孪生一致；会话动态注入 wiki 导航）
 │   ├── src/migrations/manifests/  # 版本迁移链（0.7.0 = 外部存储；0.7.4 = 动态导航与旧 AGENTS.md 托管退出）
 │   ├── scripts/                   # 发布与预检（release.js、release-preflight、check-release-manifest）

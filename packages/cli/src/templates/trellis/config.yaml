@@ -33,6 +33,19 @@ max_journal_lines: 2000
 # session_auto_commit: true
 
 #-------------------------------------------------------------------------------
+# Project Ledger
+#-------------------------------------------------------------------------------
+
+# Optional executable for `trellis ledger fetch`. Its stdout is a JSON array of
+# candidates with kind (bug or requirement) and title. Add selected entries
+# separately with `trellis ledger add --file <path>`.
+# Relative script paths are resolved from the code checkout.
+# ledger:
+#   fetch:
+#     script: ./scripts/fetch-issues
+#     args: [--format, json]
+
+#-------------------------------------------------------------------------------
 # Task Lifecycle Hooks
 #-------------------------------------------------------------------------------
 
