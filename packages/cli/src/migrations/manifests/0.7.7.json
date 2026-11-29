@@ -1,0 +1,8 @@
+{
+  "version": "0.7.7",
+  "description": "Keep new ledger fetch adapters in the project wiki",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- The ledger skill now puts new fetch adapters under `ledger/scripts/` in the project wiki and configures their absolute paths. Existing relative paths still resolve from the checkout root, which remains the working directory for fetch commands.",
+  "migrations": []
+}
