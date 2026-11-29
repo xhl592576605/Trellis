@@ -220,6 +220,55 @@ describe("trellis ledger", () => {
     ]);
   });
 
+  it("reuses source identities across states and within a registration batch", async () => {
+    const selected = path.join(root, "selected.json");
+    const input = {
+      kind: "bug",
+      title: "Stale results",
+      source: { name: "Tracker", externalId: "WEB-123" },
+    };
+    async function register(candidates: object[]) {
+      fs.writeFileSync(selected, JSON.stringify(candidates));
+      const result = await run(["add", "--file", selected, "--json"]);
+      expect(result.status).toBeUndefined();
+      return jsonFrom<(Item & { duplicate?: true })[]>(result.out);
+    }
+
+    const [first, repeated] = await register([input, input]);
+    expect(repeated).toEqual({ ...first, duplicate: true });
+    await run(["start", first.id]);
+    const renamed = { ...input, title: "New title from tracker" };
+    expect(await register([renamed])).toEqual([
+      { ...first, status: "in-progress", duplicate: true },
+    ]);
+    await run(["archive", first.id]);
+    const differentId = {
+      ...input,
+      source: { ...input.source, externalId: "WEB-124" },
+    };
+    const [archived, second] = await register([renamed, differentId]);
+    expect(archived).toMatchObject({
+      id: first.id,
+      status: "archived",
+      title: first.title,
+      updatedAt: first.updatedAt,
+      duplicate: true,
+    });
+    expect(second).toMatchObject({ title: first.title, status: "pending" });
+    expect(second.id).not.toBe(first.id);
+    expect((await list()).items.map((item) => item.id)).toEqual([second.id]);
+    expect((await list(["--status", "archived"])).total).toBe(1);
+  });
+
+  it("matches manual registrations by kind and normalized title", async () => {
+    const first = await add("Stale  results");
+    const repeated = await add("stale results");
+    expect(repeated).toEqual({ ...first, duplicate: true });
+    const distinct = await add("Stale results", "requirement");
+    expect(distinct.id).not.toBe(first.id);
+    expect((await list()).total).toBe(2);
+  });
+
   it("rejects duplicate files and keeps links after task rename and archive", async () => {
     const first = await add("First");
     const second = await add("Second");

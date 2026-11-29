@@ -39,6 +39,7 @@ type ItemRecord = z.infer<typeof record>;
 const activeStates = ["pending", "in-progress"] as const;
 export type Status = (typeof activeStates)[number] | "archived";
 export type Item = ItemRecord & { status: Status; archivedOn: string | null };
+type Registration = Item & { duplicate?: true };
 interface ItemDirectory {
   directory: string;
   status: Status;
@@ -95,6 +96,15 @@ export function writeJson(file: string, value: unknown): void {
   writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+function registrationKey(input: Candidate): string {
+  const externalId = input.source?.externalId?.trim();
+  if (externalId && input.source) {
+    return JSON.stringify(["source", input.source.name, externalId]);
+  }
+  const title = input.title.trim().replace(/\s+/g, " ").toLowerCase();
+  return JSON.stringify(["title", input.kind, title]);
+}
+
 export class LedgerStore {
   readonly codeRoot: string;
   readonly projectDir: string;
@@ -134,19 +144,9 @@ export class LedgerStore {
         : this.active().filter(
             (location) => status === "active" || location.status === status,
           );
-    const items: Item[] = [];
-    const seen = new Set<string>();
-    for (const location of locations) {
-      if (!directoryExists(location.directory)) continue;
-      for (const name of fs.readdirSync(location.directory)) {
-        const id = name.slice(0, -5);
-        if (!name.endsWith(".json") || !itemId.safeParse(id).success) continue;
-        if (seen.has(id)) throw new Error(`Duplicate ledger item: ${id}`);
-        seen.add(id);
-        const item = this.readItem(location, id);
-        if (!kind || item.kind === kind) items.push(item);
-      }
-    }
+    const items = this.readItems(locations).filter(
+      (item) => !kind || item.kind === kind,
+    );
     items.sort(
       (a, b) =>
         (b.archivedOn ?? "").localeCompare(a.archivedOn ?? "") ||
@@ -165,7 +165,31 @@ export class LedgerStore {
     return this.readItem(this.locate(id), id);
   }
 
-  add(input: Candidate): Item {
+  add(inputs: readonly Candidate[]): Registration[] {
+    if (!inputs.length) return [];
+
+    const existing = this.readItems([...this.active(), ...this.archives()]);
+    // If older versions registered the same entry twice, prefer the first record.
+    existing.sort(
+      (a, b) =>
+        a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    );
+    const byKey = new Map<string, Item>();
+    for (const item of existing) {
+      const key = registrationKey(item);
+      if (!byKey.has(key)) byKey.set(key, item);
+    }
+    return inputs.map((input) => {
+      const key = registrationKey(input);
+      const duplicate = byKey.get(key);
+      if (duplicate) return { ...duplicate, duplicate: true };
+      const item = this.createItem(input);
+      byKey.set(key, item);
+      return item;
+    });
+  }
+
+  private createItem(input: Candidate): Item {
     const { directory } = this.active()[0];
     if (!directoryExists(directory))
       fs.mkdirSync(directory, { recursive: true });
@@ -261,6 +285,22 @@ export class LedgerStore {
     const location = locations[0];
     if (!location) throw new Error(`Ledger item not found: ${id}`);
     return location;
+  }
+
+  private readItems(locations: ItemDirectory[]): Item[] {
+    const items: Item[] = [];
+    const seen = new Set<string>();
+    for (const location of locations) {
+      if (!directoryExists(location.directory)) continue;
+      for (const name of fs.readdirSync(location.directory)) {
+        const id = name.slice(0, -5);
+        if (!name.endsWith(".json") || !itemId.safeParse(id).success) continue;
+        if (seen.has(id)) throw new Error(`Duplicate ledger item: ${id}`);
+        seen.add(id);
+        items.push(this.readItem(location, id));
+      }
+    }
+    return items;
   }
 
   private readItem(location: ItemDirectory, id: string): Item {

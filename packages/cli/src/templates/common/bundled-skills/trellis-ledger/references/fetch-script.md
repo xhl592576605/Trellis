@@ -24,7 +24,7 @@ On macOS and Linux, a directly invoked script needs a shebang and executable per
 
 - Exit successfully with one UTF-8 JSON array on stdout. Use `[]` for an empty result and stderr for diagnostics. For a source or processing error, exit nonzero and describe the failure on stderr.
 - Each candidate has `kind` (`bug` or `requirement`) and a nonempty `title`. It can also have `description` and `notes` as strings. The optional `source` object requires a nonempty `name` and accepts `externalId` and `url` as strings.
-- Emit only candidate fields. Trellis assigns ledger IDs, state, and timestamps when the user registers selected candidates.
+- Emit only candidate fields. Use a stable source name and external ID for each external issue so Trellis can recognize it across pulls, including after a title change or archival. Trellis assigns ledger IDs, state, and timestamps when the user registers new candidates.
 
 ```json
 [

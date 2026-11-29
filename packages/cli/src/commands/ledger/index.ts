@@ -102,9 +102,16 @@ export function registerLedgerCommand(
     .option("--file <path>", "JSON object or array; use - for stdin")
     .action((fields: Fields) =>
       run((store) => {
-        const items = selectedItems(fields).map((input) => store.add(input));
+        const items = store.add(selectedItems(fields));
         if (fields.json) output(items);
-        else for (const item of items) console.log(`${item.id}\t${item.title}`);
+        else {
+          for (const item of items) {
+            const suffix = item.duplicate
+              ? `\tAlready registered (${item.status})`
+              : "";
+            console.log(`${item.id}\t${item.title}${suffix}`);
+          }
+        }
       }),
     );
 

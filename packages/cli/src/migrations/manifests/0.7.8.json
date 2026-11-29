@@ -1,0 +1,8 @@
+{
+  "version": "0.7.8",
+  "description": "Prevent duplicate ledger registrations across active and archived entries",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- Ledger registration checks pending, in-progress, and archived items, including repeats within a batch. It matches an external issue by source name and external ID, or matches entries without an external ID by kind and normalized title. A duplicate returns the original ID and state without writing a new record.",
+  "migrations": []
+}
