@@ -16,6 +16,10 @@ export function getSettingsTemplate(): HookTemplate {
   return getSettings();
 }
 
+export function getMemoryModelTemplate(): string {
+  return readTemplate("extensions/trellis/memory-model.js");
+}
+
 export function getExtensionTemplate(): string {
   return readTemplate("extensions/trellis/index.ts.txt");
 }

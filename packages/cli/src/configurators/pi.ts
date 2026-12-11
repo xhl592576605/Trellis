@@ -1,5 +1,9 @@
 import { AI_TOOLS } from "../types/ai-tools.js";
-import { getExternalStoreBootstrap } from "../templates/shared-hooks/index.js";
+import {
+  getExternalStoreBootstrap,
+  getMemoryHookBridge,
+  getMemoryLauncher,
+} from "../templates/shared-hooks/index.js";
 import {
   collectSkillTemplates,
   resolveCommands,
@@ -9,6 +13,7 @@ import {
 } from "./shared.js";
 import {
   getExtensionTemplate,
+  getMemoryModelTemplate,
   getSettingsTemplate,
 } from "../templates/pi/index.js";
 
@@ -55,6 +60,9 @@ export function collectPiTemplates(): Map<string, string> {
   }
 
   files.set(".pi/extensions/trellis/index.ts", getExtensionTemplate());
+  files.set(".pi/extensions/trellis/memory-hook.js", getMemoryHookBridge());
+  files.set(".pi/extensions/trellis/memory-launcher.js", getMemoryLauncher());
+  files.set(".pi/extensions/trellis/memory-model.js", getMemoryModelTemplate());
 
   const settings = getSettingsTemplate();
   files.set(

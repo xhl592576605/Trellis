@@ -44,6 +44,7 @@ export function commitStorageFiles(
   storageRoot: string,
   paths: string[],
   message: string,
+  retry = "rerun update",
 ): boolean {
   if (paths.length === 0) return false;
   const specs = paths.map((name) => ":(literal)" + name);
@@ -87,7 +88,7 @@ export function commitStorageFiles(
     return true;
   } catch (error) {
     throw new Error(
-      "Storage commit failed; output and checkpoint preserved. Fix Git identity/hooks/locks and rerun update.",
+      `Storage commit failed; output and checkpoint preserved. Fix Git identity/hooks/locks and ${retry}.`,
       { cause: error },
     );
   }

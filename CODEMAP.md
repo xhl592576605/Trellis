@@ -10,11 +10,13 @@ Trellis/
 │   ├── src/cli/                   # commander 入口（trellis-wiki/trellis/tl 三 bin 同源）
 │   ├── src/commands/              # init / update / upgrade / uninstall / ablate / mem / channel…
 │   │   ├── channel/               # 多 agent 协作运行时（store、supervisor、adapters）
-│   │   └── ledger/                # 项目台账 CLI、脚本候选和任务关联
+│   │   ├── ledger/                # 项目台账 CLI、脚本候选和任务关联
+│   │   └── memory/                # 项目 Markdown 记忆、独立模型提炼和候选治理
 │   ├── src/utils/storage-update.ts # 普通 update 与存储迁移共用的产品快照、精确提交及失败恢复
 │   ├── src/configurators/         # 各 AI 平台接入；collectTemplates 是文件清单唯一来源
 │   ├── src/templates/             # 分发模板（trellis 脚本、common skills、各平台目录）
-│   │   ├── common/bundled-skills/ # 跨平台技能，含统一台账技能 trellis-ledger 及按需加载的数据源配置说明
+│   │   ├── common/bundled-skills/ # 跨平台技能，含项目台账、会话回查和长期记忆
+│   │   ├── shared-hooks/         # 跨平台 hook、存储定位与记忆桥接
 │   │   └── trellis/scripts/       # 随项目安装的 Python（与外部存储 scripts 保持孪生一致；会话动态注入 wiki 导航）
 │   ├── src/migrations/manifests/  # 版本迁移链（0.7.0 = 外部存储；0.7.4 = 动态导航与旧 AGENTS.md 托管退出）
 │   ├── scripts/                   # 发布与预检（release.js、release-preflight、check-release-manifest）
@@ -22,6 +24,7 @@ Trellis/
 │   └── test/                      # vitest（含市场一致性回归）
 │       ├── fixtures/legacy-agents.md # 旧版 AGENTS.md 兼容夹具，不再作为生产模板分发
 │       ├── utils/managed-paths.test.ts # 旧托管块精确清理与歧义标记保护
+│       ├── commands/memory.test.ts # 记忆提炼、跨宿主召回与 Wiki 提交
 │       ├── commands/update-storage-commit.integration.test.ts # 外部更新提交、隔离与失败恢复
 │       ├── commands/init-storage-commit.integration.test.ts # init 末尾外部 wiki 自动提交（首次整体/re-init 增量/失败降级）
 │       └── scripts/release-preflight.test.ts # npm 处理延迟与版本/tag 重试
@@ -29,7 +32,7 @@ Trellis/
 │   ├── src/{channel,mem,task,testing}/   # 公开子路径领域（mem 不进根 barrel）
 │   └── dist/                      # SDK 构建产物（勿手改）
 ├── marketplace/                   # 内置模板市场（--registry/workflow -m 默认拉取源，仓库内容）
-├── .agents/ .claude/ .pi/ .codex/ …      # 平台接入安装副本（由 update 从模板刷新）
+├── .agents/ .claude/ .pi/ .codex/ .opencode/ … # 本仓库的平台接入和技能，记忆 Hook 使用本地构建
 ├── .trellis -> ~/.trellis-wiki/Trellis/  # 仅浏览链接；真实数据：
 │   ├── spec/                      #   分层编码规范
 │   ├── tasks/                     #   任务（prd/design/implement + 归档）

@@ -49,11 +49,29 @@ import {
 const BUNDLED_SKILL_NAMES = [
   "trellis-channel",
   "trellis-ledger",
+  "trellis-memory",
+  "trellis-memory-model",
   "trellis-meta",
   "trellis-session-insight",
   "trellis-spec-bootstrap",
 ];
 const BUNDLED_SKILL_NAME = "trellis-meta";
+
+it("installs the memory model skill and the OpenCode command at their native paths", () => {
+  const name = "trellis-memory-model/SKILL.md";
+  const claude = collectPlatformTemplates("claude-code")?.get(
+    `.claude/skills/${name}`,
+  );
+  expect(claude).toContain("--host HOST");
+  expect(collectPlatformTemplates("codex")?.get(`.agents/skills/${name}`)).toBe(
+    claude,
+  );
+  const opencode = collectPlatformTemplates("opencode");
+  expect(opencode?.get(`.opencode/skills/${name}`)).toBe(claude);
+  expect(opencode?.get(".opencode/commands/trellis-memory-model.md")).toContain(
+    "configure the opencode host",
+  );
+});
 const BUNDLED_REFERENCE = path.join(
   BUNDLED_SKILL_NAME,
   "references",

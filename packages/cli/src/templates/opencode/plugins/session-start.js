@@ -16,6 +16,7 @@ import {
   transcriptHasAssistantMessage,
 } from "../lib/context-visibility.js"
 import { buildSessionContext } from "../lib/session-utils.js"
+import { memoryHook } from "../lib/memory-hook.js"
 
 const FIRST_REPLY_NOTICE_RE = /<first-reply-notice>[\s\S]*?<\/first-reply-notice>\s*/g
 
@@ -29,6 +30,14 @@ export default async ({ directory }) => {
   debugLog("session", "Plugin loaded, directory:", directory)
 
   return {
+    event: async ({ event }) => {
+      if (process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1" ||
+          process.env.OPENCODE_NON_INTERACTIVE === "1") return
+      const sessionId = event?.properties?.sessionID
+      if (event?.type === "session.idle" && typeof sessionId === "string") {
+        memoryHook("opencode", directory, "Stop", sessionId)
+      }
+    },
     [MESSAGES_TRANSFORM_HOOK]: async (_input, output) => {
       try {
         const messages = output?.messages
@@ -54,6 +63,9 @@ export default async ({ directory }) => {
         let context = buildSessionContext(ctx, platformInput)
         if (transcriptHasAssistantMessage(messages)) {
           context = stripFirstReplyNotice(context)
+        } else {
+          const memory = memoryHook("opencode", directory, "SessionStart")
+          if (memory) context = `${context}\n\n${memory}`
         }
         debugLog("session", "Built context, length:", context.length)
         prependEphemeralText(messages, context)

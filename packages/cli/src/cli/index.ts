@@ -8,6 +8,7 @@ import { upgrade } from "../commands/upgrade.js";
 import { uninstall } from "../commands/uninstall.js";
 import { ablate, restore } from "../commands/ablate.js";
 import { runMem } from "../commands/mem.js";
+import { registerMemoryCommand } from "../commands/memory/index.js";
 import {
   runWorkflowCommand,
   WorkflowCommandError,
@@ -58,6 +59,7 @@ function checkForUpdates(cwd: string): void {
 const cwd = process.cwd();
 if (
   process.argv[2] !== "ledger" &&
+  process.argv[2] !== "memory" &&
   fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
 ) {
   checkForUpdates(cwd);
@@ -431,5 +433,6 @@ program
 
 registerChannelCommand(program);
 registerLedgerCommand(program);
+registerMemoryCommand(program);
 
 await program.parseAsync();

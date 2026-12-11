@@ -3,7 +3,11 @@ import path from "node:path";
 import { AI_TOOLS } from "../types/ai-tools.js";
 import { getOpenCodeTemplatePath } from "../templates/extract.js";
 import { toPosix } from "../utils/posix.js";
-import { getExternalStoreBootstrap } from "../templates/shared-hooks/index.js";
+import {
+  getExternalStoreBootstrap,
+  getMemoryHookBridge,
+  getMemoryLauncher,
+} from "../templates/shared-hooks/index.js";
 import {
   collectSkillTemplates,
   replacePythonCommandLiterals,
@@ -82,10 +86,16 @@ function walkOpenCodeTemplateDir(): Map<string, string> {
 export function collectOpenCodeTemplates(): Map<string, string> {
   const files = walkOpenCodeTemplateDir();
   files.set(".opencode/lib/external-store.js", getExternalStoreBootstrap("js"));
+  files.set(".opencode/lib/memory-hook.js", getMemoryHookBridge());
+  files.set(".opencode/lib/memory-launcher.js", getMemoryLauncher());
   const ctx = AI_TOOLS.opencode.templateContext;
   for (const cmd of resolveCommands(ctx)) {
     files.set(`.opencode/commands/trellis/${cmd.name}.md`, cmd.content);
   }
+  files.set(
+    ".opencode/commands/trellis-memory-model.md",
+    "---\ndescription: Configure the Trellis memory extraction model\n---\nLoad the trellis-memory-model skill and configure the opencode host.\n\nUser arguments: $ARGUMENTS\n",
+  );
   for (const [filePath, content] of collectSkillTemplates(
     ".opencode/skills",
     resolveSkills(ctx),

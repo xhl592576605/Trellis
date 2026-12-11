@@ -328,7 +328,9 @@ export function extractMemDialogue(
   const f = resolveFilter(options.filter);
   const phase: MemPhase = options.phase ?? "all";
   const warnings: MemWarning[] = [];
-  const s = findSessionById(options.sessionId, f, warnings);
+  const s = options.exactSession
+    ? listAll({ ...f, limit: WIDE_LIMIT }, warnings).find((session) => session.id === options.sessionId)
+    : findSessionById(options.sessionId, f, warnings);
   if (!s) throw new MemSessionNotFoundError(options.sessionId, warnings);
 
   const slice = sliceMemPhase(s, phase, warnings);

@@ -4,6 +4,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
+import { memoryHook, memoryQuery } from "./memory-hook.js";
+import { runMemoryCheckpoint, selectMemoryModel } from "./memory-model.js";
 
 type JsonObject = Record<string, unknown>;
 interface PiExtensionContext {
@@ -286,6 +288,7 @@ function buildStartupContext(
     "<session-context>\nTrellis compact SessionStart context. Use it to orient the session; load details on demand.\n</session-context>",
     FIRST_REPLY_NOTICE,
     overview,
+    memoryHook("pi", root, "SessionStart"),
     workflow,
     "<ready>\nUse the current workflow state to decide whether to create, continue, or skip a Trellis task.\n</ready>",
   ]
@@ -299,7 +302,22 @@ export default function trellisExtension(pi: {
     event: string,
     handler: (event: unknown, ctx?: PiExtensionContext) => unknown,
   ) => void;
+  registerCommand?: (
+    name: string,
+    command: { description: string; handler: (args: string, ctx: PiExtensionContext) => void | Promise<void> },
+  ) => void;
 }): void {
+  pi.registerCommand?.("trellis-memory", {
+    description: "Search Trellis project memory, or show <id>",
+    handler: (args, ctx) => {
+      const result = memoryQuery(resolveRoot(ctx), args);
+      ctx.ui?.notify?.(result.text, result.type);
+    },
+  });
+  pi.registerCommand?.("trellis-memory-model", {
+    description: "Choose the memory extraction model and where to save it",
+    handler: async (_args, ctx) => { await selectMemoryModel(resolveRoot(ctx), ctx); },
+  });
   const procKey = `pi_process_${hash([resolveRoot(), process.pid, Date.now(), randomBytes(8).toString("hex")].join(":"))}`;
   let curKey: string | null = null;
   const getKey = (input?: unknown, ctx?: PiExtensionContext): string => {
@@ -340,15 +358,37 @@ export default function trellisExtension(pi: {
     const changed = runtime !== lastRuntime.get(scopedKey) || root !== lastRoot.get(key);
     lastRuntime.set(scopedKey, runtime);
     lastRoot.set(key, root);
+    const message = changed && runtime ? {
+      customType: "trellis-runtime-context",
+      content: runtime,
+      display: false,
+    } : undefined;
+    const prompt = event as {
+      systemPrompt?: string;
+      systemPromptOptions?: { sections?: Record<string, string>; forceSystemPrompt?: string };
+    };
+    const options = prompt.systemPromptOptions;
+    if (options?.sections && options.forceSystemPrompt === undefined) {
+      // Pi records structured prompt sections in the session transcript.
+      options.sections["trellis-startup"] = startup;
+      return { message };
+    }
     return {
-      message: changed && runtime ? {
-        customType: "trellis-runtime-context",
-        content: runtime,
-        display: false,
-      } : undefined,
-      systemPrompt: [(event as { systemPrompt?: string }).systemPrompt ?? "", startup]
-        .filter(Boolean).join("\n\n"),
+      message,
+      systemPrompt: [prompt.systemPrompt, startup].filter(Boolean).join("\n\n"),
     };
   });
   pi.on?.("context", (event, ctx) => { getKey(event, ctx); });
+  pi.on?.("agent_settled", (event, ctx) => {
+    if (isObj(event) && event.aborted === true) return;
+    const session = callStr(ctx?.sessionManager?.getSessionId, ctx?.sessionManager);
+    if (session) runMemoryCheckpoint(resolveRoot(ctx), session, ctx, false);
+  });
+  pi.on?.("session_shutdown", (event, ctx) => {
+    const reason = lookupStr(event, ["reason"]);
+    const session = callStr(ctx?.sessionManager?.getSessionId, ctx?.sessionManager);
+    if (session && reason && ["quit", "new", "resume", "fork"].includes(reason)) {
+      runMemoryCheckpoint(resolveRoot(ctx), session, ctx, true);
+    }
+  });
 }

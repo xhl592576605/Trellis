@@ -203,6 +203,8 @@ export interface ReadMemContextOptions {
 export interface ExtractMemDialogueOptions {
   sessionId: string;
   filter?: MemFilter;
+  /** Require the native ID and honor the supplied project scope during lookup. */
+  exactSession?: boolean;
   /** Phase slice (default `"all"`). */
   phase?: MemPhase;
   /** Multi-token AND substring filter applied after phase slicing. */

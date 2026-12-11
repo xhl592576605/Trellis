@@ -27,6 +27,15 @@ export function getExternalStoreBootstrap(language: "js" | "py"): string {
       );
 }
 
+/** The same memory bridge is used by the native JavaScript extensions. */
+export function getMemoryHookBridge(): string {
+  return readTemplate("memory-hook.js");
+}
+
+export function getMemoryLauncher(): string {
+  return readTemplate("memory-launcher.js");
+}
+
 export interface HookScript {
   /** Filename (e.g., "session-start.py") */
   name: string;
@@ -37,7 +46,8 @@ export interface HookScript {
 export type SharedHookName =
   | "session-start.py"
   | "inject-shell-session-context.py"
-  | "inject-workflow-state.py";
+  | "inject-workflow-state.py"
+  | "memory_hook.py";
 
 export type SharedHookPlatform =
   | "claude"
@@ -63,9 +73,9 @@ export const SHARED_HOOKS_BY_PLATFORM: Record<
   SharedHookPlatform,
   readonly SharedHookName[]
 > = {
-  claude: ["session-start.py", "inject-workflow-state.py"],
+  claude: ["session-start.py", "inject-workflow-state.py", "memory_hook.py"],
   cursor: ["session-start.py", "inject-shell-session-context.py"],
-  codex: ["inject-workflow-state.py"],
+  codex: ["inject-workflow-state.py", "memory_hook.py"],
   gemini: [
     "session-start.py",
     "inject-shell-session-context.py",

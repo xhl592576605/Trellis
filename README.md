@@ -10,9 +10,9 @@ trellis-wiki is a fork of [Trellis](https://github.com/mindfold-ai/Trellis) (AGP
 
 | Capability | What it changes |
 | --- | --- |
-| External wiki store | Tasks, specs, journals, and scripts live in `~/.trellis-wiki` (one local Git repository shared by all projects), not inside your code repo. |
+| External wiki store | Tasks, specs, journals, scripts, and project memory live in `~/.trellis-wiki`, one local Git repository shared by all projects. |
 | Locator config | The code repository keeps a single `.treills.conf.json` locator plus per-platform wiring; a `.trellis` link remains for browsing only. |
-| Two clean Git boundaries | Code commits stay in your code repository; task/journal commits land in the storage repository via finish-work. |
+| Two Git repositories | Code commits stay in the checkout. The Wiki records task and journal commits during finish-work and memory commits after changes. |
 | Multi-platform wiring | The same workflow installs into Claude Code, Codex, Cursor, Pi, OpenCode, and more — run `trellis-wiki init --help` for the current platform list. |
 | Compatible commands | `trellis` and `tl` keep working, along with `/trellis:*` commands, skills, and `TRELLIS_*` environment variables. |
 
@@ -27,13 +27,16 @@ trellis-wiki is a fork of [Trellis](https://github.com/mindfold-ai/Trellis) (AGP
 npm install -g trellis-wiki
 ```
 
-> The `trellis-wiki` npm package is the published entry point of this fork. Until it is published, build and install locally:
->
-> ```bash
-> git clone https://github.com/xhl592576605/Trellis.git
-> cd Trellis && pnpm install && pnpm build
-> node packages/cli/bin/trellis.js --version   # 0.7.0
-> ```
+### Upgrade an existing project
+
+```bash
+npm install -g trellis-wiki@latest
+trellis-wiki --version
+trellis-wiki update --dry-run
+trellis-wiki update
+```
+
+Run the last two commands from each project checkout, then restart its agent. Version 0.8.0 adds automatic project memory for Claude Code, Codex, Pi, and OpenCode. See the [0.8.0 release notes](./packages/cli/src/migrations/manifests/0.8.0.json).
 
 ## Initialize a project
 
@@ -67,6 +70,22 @@ Runtime resolution always reads `.treills.conf.json` first — the `.trellis` li
 2. Implementation and quality checks run against your specs, lint, type-check, and tests.
 3. Finish with `/trellis:finish-work`: the task is archived and the journal is committed — in the **storage** repository, scoped to this task. Code changes are committed in your code repository as usual.
 
+## Agent project memory
+
+`trellis memory` maintains `MEMORY.md` and linked knowledge pages in the project wiki. At startup, Trellis previews the first ten indexed memories within 2048 UTF-8 bytes and tells the agent how to search the full index when it needs past work or decisions. Session recall through `trellis mem` can trace an observation back to the original conversation.
+
+```bash
+trellis memory configure --endpoint http://127.0.0.1:11434/v1 --model qwen2.5:7b
+trellis memory status
+trellis memory search --text "session ID"
+```
+
+Replace `qwen2.5:7b` with a model available at your OpenAI-compatible endpoint, or select `--provider anthropic`. A remote endpoint requires `--allow-remote`. Use `--api-key-env <name>` to supply a credential from the process environment. The observer uses the configured model independently of the main session. Install or update the project hooks and restart the host to enable automatic checkpoints in Claude Code, Codex, Pi, and OpenCode. Memory is enabled by default for every host attached to the Wiki. `trellis memory disable` stops extraction and startup context for the whole Wiki. `trellis memory enable` restores both. Existing notes can still be opened with `memory search` and `memory show`. Once enabled and a model is configured, eligible sessions are distilled automatically. Trellis saves reusable, source-linked observations and creates or refreshes `MEMORY.md` when it publishes a new note. Routine activity and checkpoints with zero useful observations leave the project memory untouched. Use `--no-auto-publish` on a model profile to require manual review. Memory writes make a scoped local commit when the Wiki is a Git repository. `trellis memory commit` records the current project’s existing memory files and retries after a failed commit. Use `trellis memory pause` to pause automatic distillation and `trellis memory remember --title <title> --body <markdown>` to save a note directly.
+
+In Pi, `/trellis-memory-model` opens a model picker with a follow-current-session option. The first save option writes `memory-models.yaml` at the wiki root. The project option writes an override in the current project's wiki directory. Pi uses the selected provider through its existing login. In Claude Code and OpenCode, run `/trellis-memory-model` for guided API model configuration. In Codex, invoke `$trellis-memory-model` or choose it from `/skills`. The CLI equivalent is `memory configure --host` with the host name and `--project` for an override. Use `memory status` to see the switch, project language, and effective model for each host. To fix the output language, set `memory.language` to `zh-CN` or `en` in the project Wiki’s `config.yaml`. The default is `auto`.
+
+In Pi, use `/trellis-memory session ID` to search or `/trellis-memory show <id>` to read a result and its source. Without arguments, the command lists the five most recent published memories. It reads the local wiki without a model call. The bundled `trellis-memory` skill gives agents on other hosts the same lookup workflow.
+
 ## Switch from @mindfoldhq/trellis
 
 Switching the npm package and migrating project data are two separate steps.
@@ -76,7 +95,7 @@ Switching the npm package and migrating project data are two separate steps.
 ```bash
 npm uninstall -g @mindfoldhq/trellis
 npm install -g trellis-wiki
-trellis-wiki --version && trellis --version && tl --version   # all 0.7.0
+trellis-wiki --version && trellis --version && tl --version
 ```
 
 **2. Migrate a legacy in-repo `.trellis`:**

@@ -10,9 +10,9 @@ trellis-wiki 是 [Trellis](https://github.com/mindfold-ai/Trellis) 的 fork（AG
 
 | 能力 | 带来的改变 |
 | --- | --- |
-| 外部 wiki 存储 | 任务、规范、日志和脚本存放在 `~/.trellis-wiki`（所有项目共享一个本地 Git 仓库），不再进入代码仓库。 |
+| 外部 Wiki 存储 | 任务、规范、日志、脚本和项目记忆存放在 `~/.trellis-wiki`，所有项目共用一个本地 Git 仓库。 |
 | 定位配置 | 代码仓库只保留一个 `.treills.conf.json` 定位配置和各平台接入；`.trellis` 链接仅用于浏览。 |
-| 清晰的双重 Git 边界 | 代码提交留在代码仓库；任务与日志提交由 finish-work 写入存储仓库。 |
+| 双 Git 仓库 | 代码提交留在代码仓库。任务与日志在收尾时提交到 Wiki，记忆在发生变更后提交到 Wiki。 |
 | 多平台接入 | 同一套工作流可安装到 Claude Code、Codex、Cursor、Pi、OpenCode 等平台——运行 `trellis-wiki init --help` 查看当前支持列表。 |
 | 命令兼容 | `trellis` 与 `tl` 继续可用，`/trellis:*` 命令、skills 和 `TRELLIS_*` 环境变量保持不变。 |
 
@@ -27,13 +27,16 @@ trellis-wiki 是 [Trellis](https://github.com/mindfold-ai/Trellis) 的 fork（AG
 npm install -g trellis-wiki
 ```
 
-> `trellis-wiki` npm 包是本 fork 的正式发布入口。尚未发布期间可本地构建：
->
-> ```bash
-> git clone https://github.com/xhl592576605/Trellis.git
-> cd Trellis && pnpm install && pnpm build
-> node packages/cli/bin/trellis.js --version   # 0.7.0
-> ```
+### 升级已有项目
+
+```bash
+npm install -g trellis-wiki@latest
+trellis-wiki --version
+trellis-wiki update --dry-run
+trellis-wiki update
+```
+
+在每个项目的代码目录执行最后两条命令，再重启 Agent。0.8.0 为 Claude Code、Codex、Pi 和 OpenCode 新增长期记忆。 [0.8.0 发布说明](./packages/cli/src/migrations/manifests/0.8.0.json)
 
 ## 初始化项目
 
@@ -67,6 +70,22 @@ your-code-repo/
 2. 实现与质量检查对照你的规范、lint、type-check 和测试执行。
 3. 输入 `/trellis:finish-work` 收尾：任务归档、日志提交——写入**存储仓库**且仅限本任务范围。代码变更照常提交到代码仓库。
 
+## Agent 项目长期记忆
+
+`trellis memory` 在项目 wiki 中维护 `MEMORY.md` 和关联知识页。启动时按索引预览前十条，含路径和提示共最多 2048 UTF-8 字节。遇到历史工作或已有决定时，Agent 可按提示查询完整记忆或打开对应正文。仍可通过 `trellis mem` 回查记忆的原始会话。
+
+```bash
+trellis memory configure --endpoint http://127.0.0.1:11434/v1 --model qwen2.5:7b
+trellis memory status
+trellis memory search --text "会话标识"
+```
+
+将 `qwen2.5:7b` 换成 OpenAI-compatible 端点实际提供的模型，或用 `--provider anthropic` 选择 Anthropic。远端需要 `--allow-remote` 授权。`--api-key-env <变量名>` 从进程环境读取凭据。提炼模型和主会话模型可独立选择。通过 Trellis 安装或更新项目 hooks 并重启宿主后，Claude Code、Codex、Pi 和 OpenCode 可在实际会话中自动检查是否有值得提炼的新增内容。Wiki 总开关默认开启。`trellis memory disable` 为使用该 Wiki 的所有宿主关闭提炼和启动注入，`trellis memory enable` 恢复两者。已有条目仍可通过 `memory search` 和 `memory show` 查阅。开启并配置模型后，符合条件的会话会自动提炼。Trellis 保存有来源、可复用的经验，在写入新条目时创建或刷新 `MEMORY.md`。日常操作和没有有效内容的提炼不会新增记忆。如需逐批人工审批，可在配置模型时使用 `--no-auto-publish`。Wiki 使用 Git 时，记忆变更会按项目范围提交到本地仓库。可用 `trellis memory commit` 提交已有的项目记忆或重试失败的提交。`trellis memory pause` 暂停自动提炼，`trellis memory remember --title <标题> --body <Markdown>` 可以直接记一条经验。
+
+在 Pi 输入 `/trellis-memory-model` 打开模型选择。可以选一个已登录的模型，也可以跟随当前会话模型。默认选项保存到 Wiki 根目录的 `memory-models.yaml`，另一个选项保存到当前项目的同名文件。模型选择按宿主生效，项目配置优先。Pi 通过自己已登录的 provider 运行提炼。Claude Code 和 OpenCode 输入 `/trellis-memory-model`，由 Agent 引导配置 API 模型。Codex 使用 `$trellis-memory-model`，也可从 `/skills` 选择。终端可用 `memory configure --host` 指定宿主，追加 `--project` 保存项目覆盖。根目录设置适用于绑定该 Wiki 的项目，认证信息留在宿主或环境变量中。`memory status` 显示总开关、语言和各宿主的生效配置。在项目 Wiki 的 `config.yaml` 把 `memory.language` 设为 `zh-CN` 或 `en` 可固定提炼语言，默认 `auto` 跟随会话。
+
+在 Pi 输入 `/trellis-memory 会话标识` 查询，输入 `/trellis-memory show <id>` 查看正文和来源。空参数列出最近五条已发布的记忆。该命令直接查本地 Wiki，无需调用模型。其他宿主可通过 `trellis-memory` skill 让 Agent 查找和引用同一份知识。
+
 ## 从 @mindfoldhq/trellis 切换
 
 切换 npm 包与迁移项目数据是两个独立步骤。
@@ -76,7 +95,7 @@ your-code-repo/
 ```bash
 npm uninstall -g @mindfoldhq/trellis
 npm install -g trellis-wiki
-trellis-wiki --version && trellis --version && tl --version   # 均为 0.7.0
+trellis-wiki --version && trellis --version && tl --version
 ```
 
 **2. 迁移旧的仓库内 `.trellis`：**

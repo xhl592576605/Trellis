@@ -1,0 +1,8 @@
+{
+  "version": "0.8.0",
+  "description": "Add automatic project memory for Claude Code, Codex, Pi, and OpenCode",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- Add `trellis memory` for project knowledge in the Wiki. With a configured model, eligible sessions produce source-linked Markdown notes automatically, including sessions without an active task. The CLI maintains `MEMORY.md` and commits published memory changes to the bound Wiki Git repository.\n- Ship memory hooks and guided model configuration for Claude Code, Codex, Pi, and OpenCode. Choose a Wiki-wide default or a project override. Pi can reuse its signed-in model providers.\n- Preview the first ten indexed memories at startup within a 2048-byte budget. Search the full project memory locally without a model request. `trellis mem` remains available for original session recall.\n- Upgrade the global CLI, run `trellis update` in each existing project, and restart the host to load the new hooks. Existing Wiki paths and data are reused. Configure a model to enable automatic distillation. Use `trellis memory status` to check the effective configuration.",
+  "migrations": []
+}
