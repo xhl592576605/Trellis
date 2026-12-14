@@ -1,0 +1,8 @@
+{
+  "version": "0.8.1",
+  "description": "Bundle trellis-feature-doc for tester and end-user documentation",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- Generate feature guides and QA handoff documents from Git changes and design notes in plain text, Markdown, or standalone HTML. Combine multiple modules into one document with grouped test scenarios.\n- Cross-check version checklists and related active or archived Trellis tasks when available. Projects without tasks can use the same workflow.\n- Upgrade the CLI and run `trellis update` in existing projects to install `trellis-feature-doc`.",
+  "migrations": []
+}

@@ -48,6 +48,7 @@ import {
 
 const BUNDLED_SKILL_NAMES = [
   "trellis-channel",
+  "trellis-feature-doc",
   "trellis-ledger",
   "trellis-memory",
   "trellis-memory-model",

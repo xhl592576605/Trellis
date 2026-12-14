@@ -16,6 +16,7 @@ Trellis/
 │   ├── src/configurators/         # 各 AI 平台接入；collectTemplates 是文件清单唯一来源
 │   ├── src/templates/             # 分发模板（trellis 脚本、common skills、各平台目录）
 │   │   ├── common/bundled-skills/ # 跨平台技能，含项目台账、会话回查和长期记忆
+│   │   │   ├── trellis-feature-doc/SKILL.md # 生成功能说明与提测文档，可结合任务和版本清单
 │   │   ├── shared-hooks/         # 跨平台 hook、存储定位与记忆桥接
 │   │   └── trellis/scripts/       # 随项目安装的 Python（与外部存储 scripts 保持孪生一致；会话动态注入 wiki 导航）
 │   ├── src/migrations/manifests/  # 版本迁移链（0.7.0 = 外部存储；0.7.4 = 动态导航与旧 AGENTS.md 托管退出）

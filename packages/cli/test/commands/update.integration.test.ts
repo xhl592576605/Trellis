@@ -256,6 +256,23 @@ describe("update() integration", () => {
     expect(entries.filter((e) => e.startsWith(".backup-")).length).toBe(0);
   });
 
+  it.each(["pi", "codex"] as const)(
+    "installs trellis-feature-doc on init and update for %s",
+    async (platform) => {
+      await init({ yes: true, force: true, [platform]: true });
+      const file = ".agents/skills/trellis-feature-doc/SKILL.md";
+      const installed = readProjectFile(file);
+      expect(installed).toContain("name: trellis-feature-doc");
+
+      fs.unlinkSync(projectFile(file));
+      const hashes = removeHashEntry(readHashesV2(hashFilePath()), file);
+      writeHashesV2(hashFilePath(), hashes);
+
+      await update({ yes: true });
+      expect(readProjectFile(file)).toBe(installed);
+    },
+  );
+
   it("installs the ledger prompt, skill and source guide on a pre-ledger Pi project", async () => {
     await init({ yes: true, force: true, pi: true });
     const files = [
