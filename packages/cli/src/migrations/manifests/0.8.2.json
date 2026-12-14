@@ -1,0 +1,8 @@
+{
+  "version": "0.8.2",
+  "description": "Prioritize Trellis task requirements and document only delivered behavior",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- Read relevant active and archived task PRDs and acceptance criteria before organizing feature documentation. Check each requirement against the target version, including parent and child task requirements.\n- Keep development history, superseded decisions, reconciliation notes and unfinished work out of feature guides and QA handoffs. Preserve user steps, observable limits and expected results in all three formats.\n- Run `trellis update` after upgrading the CLI to refresh the bundled `trellis-feature-doc` skill.",
+  "migrations": []
+}
