@@ -59,7 +59,8 @@ jobs:
         run: pnpm typecheck
 
       - name: Typecheck Python
-        run: pnpm --filter trellis-wiki lint:py
+        # Clean checkouts have no external .trellis/scripts browse link.
+        run: pnpm --filter trellis-wiki lint:py ../../.claude/hooks src/templates
 
       - name: Lint (core + cli)
         run: pnpm lint
