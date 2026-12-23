@@ -37,7 +37,7 @@ jobs:
           fi
           package=packages/cli/src/templates/pi-desktop/trellis.project-loader-$version.piplug
           unzip -t "$package"
-          files=(README.md extension.mjs external-store.mjs main.js manifest.json)
+          files=(README.md extension.mjs external-store.mjs main.js manifest.json panel.html)
           diff <(printf '%s\n' "${files[@]}" | sort) <(unzip -Z1 "$package" | sort)
           for file in "${files[@]}"; do
             unzip -p "$package" "$file" | cmp - "plugins/pi-desktop/$file"

@@ -8,7 +8,13 @@ Run `trellis init --pi-desktop` in each project. The plugin reads that project's
 - For a local install, open the .piplug printed by the CLI or attached to a [plugin release](https://github.com/xhl592576605/Trellis/releases). A newer package with the same ID upgrades the previous installation in place. Downloading a release does not subscribe Desktop to GitHub updates.
 - Fully quit and reopen PI-Desktop after an upgrade to clear cached extensions. On macOS use Command-Q.
 
-Grant `agent.extension` only in trusted projects. Before a turn, the extension checks the wiki binding and runs the existing context scripts and memory command. After a successful turn it calls the Trellis memory hook, which enforces project authorization and pause settings.
+Grant `agent.extension` only in trusted projects. Before a turn, the extension checks the Wiki binding and runs the existing context scripts and memory command.
+
+## Native memory extraction
+
+Plugin 0.1.8 requires the matching CLI build. Grant `models.list`, `agent.complete` and `ui.panel`. Initialized projects automatically use an authorized Pi model preference when exactly one Desktop provider/model matches. Explicit Desktop profiles take precedence. Open **Trellis Wiki: Memory / 记忆设置** to inspect all projects or optionally set a model override.
+
+The plugin listens for completed turns. Trellis verifies the event session owner, authorization, pause, evidence thresholds, cooldown and daily budget. The panel displays effective automatic settings, recent hook outcomes and persisted project checkpoints. Pausing affects all hosts in the project.
 
 ## Publish from this repository
 

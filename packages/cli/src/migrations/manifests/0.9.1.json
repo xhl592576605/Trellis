@@ -1,0 +1,8 @@
+{
+  "version": "0.9.1",
+  "description": "Add PI-Desktop native memory extraction and project status",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- Upgrade the bundled Trellis Wiki plugin to 0.1.9 in PI-Desktop and fully quit and reopen the app. Grant models.list, agent.complete and ui.panel when prompted.\n- Completed turns automatically use an explicitly configured Desktop model or a uniquely matching authorized Pi model preference. Existing API profiles, Wiki switches, project pauses and extraction limits remain supported.\n- Open Trellis Wiki: Memory / 记忆设置 to inspect initialized projects, effective configuration scope, latest hook outcomes and recent persisted checkpoints. Wiki-root defaults are shared; project overrides take precedence.\n- Upgrade the CLI and run `trellis update` in existing projects to refresh skills. Existing Wiki data is preserved.",
+  "migrations": []
+}

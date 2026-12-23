@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="pi-plugin-chrome" content="v2">
+<title>Trellis Wiki · 记忆设置</title>
+<style>
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0; padding: calc(var(--pi-plugin-titlebar-height, 0px) + 20px) 24px 24px; font-size: 14px; }
+h1 { font-size: 21px; margin: 0 0 12px; } h2 { font-size: 15px; margin: 24px 0 10px; }
+#project { overflow-wrap: anywhere; opacity: .75; font-size: 12px; }
+label { display: block; margin: 12px 0; } select { display: block; width: 100%; padding: 8px; margin: 6px 0; }
+button { border: 1px solid GrayText; border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+#save { background: #297558; color: white; border-color: #297558; }
+button:disabled { opacity: .5; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; } #message { color: #b76d25; overflow-wrap: anywhere; }
+#status, #recent { border: 1px solid GrayText; border-radius: 8px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+#overview { display: grid; gap: 8px; margin: 12px 0; }
+.project-row { border: 1px solid GrayText; border-radius: 8px; padding: 10px; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.6; cursor: pointer; text-align: left; }
+</style>
+</head>
+<body>
+<h1>项目记忆运行状态</h1>
+<div class="actions"><button id="overviewRefresh">刷新全部项目</button></div>
+<div id="overview" role="status">正在读取项目列表…</div>
+<h2>项目详情与可选设置</h2>
+<label>项目<select id="projectChoice"><option value="">请选择项目</option></select></label>
+<div id="project"></div>
+<p id="status" role="status">正在读取配置…</p>
+<label>提炼模型<select id="model"></select></label>
+<label>模型配置范围<select id="scope"><option value="root">Wiki 全局（共享默认值）</option><option value="project">仅当前项目（覆盖全局）</option></select></label>
+<p id="scopeInfo"></p>
+<label><input id="publish" type="checkbox" checked> 自动发布通过校验的记忆</label>
+<p>授权后，符合条件的已完成回合会将筛选、脱敏后的对话证据发送给所选模型。使用 PI-Desktop 已登录的模型额度。</p>
+<div class="actions"><button id="save" disabled>保存并授权</button><button id="pause" disabled>暂停项目提炼</button><button id="refresh">刷新</button></div>
+<p id="message" role="alert"></p>
+<h2>最近触发与检查点</h2>
+<div id="recent">暂无记录</div>
+<script>
+const get = id => document.getElementById(id);
+let current;
+let busy = false;
+function projectStatus(data) {
+  return data.error || (!data.enabled ? 'Wiki 记忆已关闭' : data.paused ? '项目提炼已暂停' : data.authorized && data.auto ? (data.inherited ? '自动启用 · 继承 Pi 模型' : '自动提炼已开启') : '等待匹配已授权的提炼模型');
+}
+async function overview() {
+  const button = get('overviewRefresh');
+  button.disabled = true;
+  try {
+    const data = await window.pluginBridge.invoke('memory.overview');
+    const list = get('overview'); list.replaceChildren();
+    for (const project of data.projects) {
+      const row = document.createElement('button'); row.className = 'project-row';
+      row.textContent = project.project + '\n' + projectStatus(project) + ' · 检查点 ' + (project.checkpoints ?? 0) + (project.last ? '\n最近 Hook: ' + project.last.status + (project.last.reason ? ' · ' + project.last.reason : '') + ' · 模型调用 ' + (project.last.requested ? '是' : '否') + ' · ' + project.last.time : '\n本次启动尚无 Hook 记录');
+      row.onclick = () => invoke('memory.status', {project:project.project}); list.append(row);
+    }
+    if (!data.projects.length) list.textContent = '暂无已初始化的 Trellis 项目';
+  } catch (error) { get('overview').textContent = '读取项目状态失败：' + String(error.message || error); }
+  finally { button.disabled = false; }
+}
+function render(data) {
+  const choice = get('projectChoice');
+  choice.replaceChildren(new Option('请选择项目', ''));
+  for (const project of data.projects || []) choice.add(new Option(project, project));
+  choice.value = data.project || '';
+  if (!data.project) {
+    current = undefined;
+    get('project').textContent = '';
+    get('status').textContent = data.projects?.length ? '请选择要配置的 Trellis 项目' : '没有已初始化的 Trellis 项目，请先运行 trellis init --pi-desktop。';
+    get('model').replaceChildren(new Option('请选择模型', ''));
+    get('recent').textContent = '暂无记录';
+    return;
+  }
+  current = data;
+  get('project').textContent = data.project + '\nWiki: ' + data.wiki;
+  get('status').textContent = projectStatus(data);
+  const select = get('model');
+  select.replaceChildren(new Option('请选择模型', ''));
+  for (const model of data.models) select.add(new Option(model.providerName + ' / ' + (model.label || model.modelId), model.key));
+  const preferred = data.models.filter(model => model.providerName + '/' + model.modelId === data.preferred);
+  select.value = data.provider === 'pi-desktop' ? data.model : preferred.length === 1 ? preferred[0].key : '';
+  if (!select.value) select.value = '';
+  get('scope').value = data.scope === 'project' && !data.inherited ? 'project' : 'root';
+  get('scopeInfo').textContent = '当前生效来源：' + (data.scope === 'root' ? 'Wiki 全局' : data.scope === 'project' ? '项目配置' : data.scope === 'legacy' ? '历史配置' : '尚未配置') + (data.inherited ? '（继承 Pi）' : '') + '。全局设置由同一 Wiki 下的项目共享，项目覆盖优先。';
+  get('publish').checked = data.autoPublish;
+  get('pause').textContent = data.paused ? '恢复项目提炼（所有宿主）' : '暂停项目提炼（所有宿主）';
+  const lines = [];
+  if (data.last) lines.push(data.last.time + ' · ' + data.last.status + (data.last.reason ? ' · ' + data.last.reason : '') + ' · 模型调用 ' + (data.last.requested ? '是' : '否'));
+  for (const item of data.recent || []) lines.push(item.created + ' · ' + item.status + ' · 候选 ' + item.candidates + (item.review ? ' · ' + item.review : '') + (item.failure ? ' · ' + item.failure : ''));
+  get('recent').textContent = lines.join('\n') || '暂无记录';
+}
+function controls() { get('save').disabled = busy || !current || !get('model').value; get('pause').disabled = busy || !current; get('refresh').disabled = busy; get('projectChoice').disabled = busy; }
+async function invoke(channel, payload) {
+  if (busy) return;
+  busy = true; controls(); get('message').textContent = '';
+  try {
+    const data = await window.pluginBridge.invoke(channel, payload);
+    render(data);
+    if (channel === 'memory.save') {
+      get('message').textContent = payload.root && data.scope === 'project' ? 'Wiki 全局配置已保存，但当前项目仍使用自己的覆盖配置。' : '保存成功，当前生效范围：' + (data.scope === 'root' ? 'Wiki 全局' : '当前项目');
+    }
+  }
+  catch (error) { current = undefined; get('status').textContent = '读取或保存失败，请刷新重试'; get('message').textContent = String(error.message || error); }
+  finally { busy = false; controls(); }
+  if (channel !== 'memory.status') overview();
+}
+function target() { return {sessionId: current.sessionId, project: current.project, wiki: current.wiki}; }
+get('model').onchange = controls;
+get('projectChoice').onchange = () => invoke('memory.status', {project: get('projectChoice').value});
+get('refresh').onclick = () => invoke('memory.status', {project: get('projectChoice').value});
+get('save').onclick = () => invoke('memory.save', {...target(), model:get('model').value, root:get('scope').value === 'root', autoPublish:get('publish').checked});
+get('pause').onclick = () => invoke(current.paused ? 'memory.resume' : 'memory.pause', target());
+async function initialize() {
+  try { render(await window.pluginBridge.invoke('memory.projects')); }
+  catch (error) { get('status').textContent = '项目列表读取失败'; get('message').textContent = String(error.message || error); return; }
+  await invoke('memory.status');
+}
+initialize();
+get('overviewRefresh').onclick = overview;
+overview();
+</script>
+</body>
+</html>

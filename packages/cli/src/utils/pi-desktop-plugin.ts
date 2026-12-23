@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compareVersions } from "./compare-versions.js";
 
 const pluginId = "trellis.project-loader";
-const bundledVersion = "0.1.4";
+const bundledVersion = "0.1.9";
 const minimumVersion = "0.1.3";
 
 export function reportPiDesktopPlugin(): void {
@@ -74,6 +74,15 @@ export function reportPiDesktopPlugin(): void {
           );
         return;
       }
+      if (
+        !update &&
+        !["models.list", "agent.complete", "ui.panel"].every((permission) =>
+          entry.permissions.includes(permission),
+        )
+      )
+        console.log(
+          "  Grant models.list, agent.complete and ui.panel for native memory extraction.",
+        );
       if (!update) return;
     }
   } catch (error) {
@@ -95,6 +104,6 @@ export function reportPiDesktopPlugin(): void {
     `  To install locally or upgrade in place, open this package in Plugins: ${artifact}`,
   );
   console.log(
-    "  Grant agent.extension and fully quit and reopen PI-Desktop after upgrading.",
+    "  Grant the requested permissions and fully quit and reopen PI-Desktop after upgrading.",
   );
 }

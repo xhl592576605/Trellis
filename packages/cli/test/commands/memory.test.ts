@@ -33,6 +33,82 @@ const evidence = [
 ];
 
 describe("project memory", () => {
+  it("automatically resolves an authorized Pi preference to one Desktop model", async () => {
+    await store.saveModel("project", "pi", {
+      provider: "pi",
+      model: "magpie/region/observer",
+      auto: true,
+    });
+    const models = [
+      {
+        key: "desktop-id/region/observer",
+        providerName: "magpie",
+        modelId: "region/observer",
+      },
+    ];
+    const runPi = vi.fn(async () => ({ text: '{"candidates":[]}', usage: {} }));
+    expect(store.desktopModel([]).profile).toBeUndefined();
+    expect(
+      store.desktopModel([
+        ...models,
+        { ...models[0], key: "other/region/observer" },
+      ]).profile,
+    ).toBeUndefined();
+    expect(store.desktopModel(models)).toMatchObject({
+      authorized: true,
+      profile: { provider: "pi-desktop", model: models[0].key },
+    });
+    const result = await distill(store, "pi-desktop:auto", evidence, {
+      automatic: true,
+      closed: true,
+      host: "pi-desktop",
+      desktopModels: models,
+      runPi,
+    });
+    expect(result.status).toBe("completed");
+    expect(runPi).toHaveBeenCalledOnce();
+    expect(store.model("pi-desktop").profile).toBeUndefined();
+    await store.saveModel("project", "pi-desktop", {
+      provider: "pi-desktop",
+      model: "other/model",
+      auto: false,
+    });
+    expect(store.desktopModel(models).profile).toMatchObject({
+      model: "other/model",
+      auto: false,
+    });
+  });
+
+  it("isolates Desktop authorization and claims a completed range only once", async () => {
+    const model = "provider/region/observer";
+    await store.saveModel("project", "pi", {
+      provider: "pi",
+      model,
+      auto: true,
+    });
+    const runPi = vi.fn(async () => ({ text: '{"candidates":[]}', usage: {} }));
+    const run = () =>
+      distill(store, "pi-desktop:sample", evidence, {
+        host: "pi-desktop",
+        runPi,
+        automatic: true,
+        closed: true,
+      });
+    expect((await run()).status).toBe("skipped");
+    const profile = { provider: "pi-desktop" as const, model, auto: true };
+    await expect(store.saveModel("project", "pi", profile)).rejects.toThrow();
+    await store.saveModel("project", "pi-desktop", profile);
+    await store.setPaused(true);
+    expect((await run()).status).toBe("skipped");
+    expect(runPi).not.toHaveBeenCalled();
+    await store.setPaused(false);
+    const results = await Promise.all([run(), run()]);
+    expect(results.some((item) => item.status === "completed")).toBe(true);
+    expect(runPi).toHaveBeenCalledOnce();
+    expect(runPi).toHaveBeenCalledWith(expect.objectContaining({ model }));
+    expect(store.model("pi").authorized).toBe(true);
+  });
+
   it("enables background distillation and publication by default for host profiles", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const configure = async (...args: string[]): Promise<void> => {

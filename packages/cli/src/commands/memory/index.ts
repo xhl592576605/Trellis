@@ -1,7 +1,13 @@
+import fs from "node:fs";
+import path from "node:path";
 import { createInterface } from "node:readline";
 import { Command } from "commander";
 import { z } from "zod";
-import { extractMemDialogue, MEM_SOURCE_KINDS } from "trellis-wiki-core/mem";
+import {
+  extractMemDialogue,
+  listMemSessions,
+  MEM_SOURCE_KINDS,
+} from "trellis-wiki-core/mem";
 import type { MemSourceKind } from "trellis-wiki-core/mem";
 import { distill, validateEndpoint } from "./distill.js";
 import type { PiModelRunner } from "./distill.js";
@@ -18,6 +24,33 @@ function parseSource(platform: string): MemSourceKind {
   return source;
 }
 
+const desktopModelsSchema = z.array(
+  z.object({
+    key: z.string().max(250),
+    providerName: z.string(),
+    modelId: z.string(),
+  }),
+);
+function desktopModels(
+  raw: string | undefined,
+): z.infer<typeof desktopModelsSchema> {
+  return desktopModelsSchema.parse(JSON.parse(raw ?? "[]"));
+}
+
+function desktopStore(project: string): MemoryStore {
+  const marker = path.join(project, ".pi-desktop", "trellis.json");
+  z.object({ schemaVersion: z.literal(1) }).parse(
+    JSON.parse(fs.readFileSync(marker, "utf8")),
+  );
+  const wiki = new MemoryStore(project);
+  if (
+    !wiki.wikiRoot ||
+    fs.realpathSync(project) !== fs.realpathSync(wiki.codeRoot)
+  )
+    throw new Error("Desktop project binding required");
+  return wiki;
+}
+
 async function distillSession(
   store: MemoryStore,
   sessionId: string,
@@ -27,24 +60,39 @@ async function distillSession(
     closed?: boolean;
     piModel?: string;
     runPi?: PiModelRunner;
+    report?: (result: Record<string, unknown>) => void;
+    desktopModels?: Parameters<MemoryStore["desktopModel"]>[0];
   },
 ): Promise<void> {
   if (!store.enabled()) {
+    options.report?.({ status: "skipped", reason: "memory disabled" });
     if (!options.automatic)
       output({ status: "skipped", reason: "memory is disabled for this Wiki" });
     return;
   }
   const platform = parseSource(options.platform);
   const host = memoryHosts.find((item) => item === platform);
-  const { profile, authorized, paused } = store.model(host);
+  const { profile, authorized, paused } =
+    host === "pi-desktop" && options.desktopModels
+      ? store.desktopModel(options.desktopModels)
+      : store.model(host);
   if (
     options.automatic &&
     (!profile?.auto ||
       !authorized ||
       paused ||
-      (profile.provider === "pi" && !options.runPi))
-  )
+      (!("endpoint" in profile) && !options.runPi))
+  ) {
+    options.report?.({
+      status: "skipped",
+      reason: paused
+        ? "project paused"
+        : !authorized
+          ? "model not authorized"
+          : "automatic distillation disabled",
+    });
     return;
+  }
   if (!/^[a-zA-Z0-9._-]{4,160}$/.test(sessionId))
     throw new Error("Invalid native session ID");
   const { session, turns, warnings } = extractMemDialogue({
@@ -67,16 +115,31 @@ async function distillSession(
       throw new Error(
         "PI-Desktop session history could not be decoded completely",
       );
+    options.report?.({ status: "skipped", reason: "unsupported history" });
     return;
   }
-  if (options.automatic && session.parent_id) return;
+  if (options.automatic && session.parent_id) {
+    options.report?.({ status: "skipped", reason: "child session" });
+    return;
+  }
   const result = await distill(store, `${platform}:${session.id}`, turns, {
     automatic: Boolean(options.automatic),
     closed: options.closed,
     host,
     piModel: options.piModel,
     runPi: options.runPi,
+    desktopModels: options.desktopModels,
   });
+  options.report?.(
+    "id" in result
+      ? {
+          status: result.status,
+          reason: result.failureDetail ?? result.failure,
+          candidates: result.candidates.length,
+          review: result.review,
+        }
+      : result,
+  );
   if (!options.automatic) {
     if ("id" in result) {
       const { candidates, ...metadata } = result;
@@ -230,9 +293,7 @@ export function registerMemoryCommand(
           const effective = wiki.model(host);
           const profile = effective.profile;
           const key =
-            profile && profile.provider !== "pi"
-              ? profile.apiKeyEnv
-              : undefined;
+            profile && "endpoint" in profile ? profile.apiKeyEnv : undefined;
           return [
             host,
             {
@@ -335,6 +396,113 @@ export function registerMemoryCommand(
           automatic: true,
           closed: options.closed,
         });
+      },
+    );
+  memory
+    .command("desktop-hook <id>", { hidden: true })
+    .option("--models <json>")
+    .action(async (id: string, options: { models?: string }) => {
+      const report = (result: Record<string, unknown>): void =>
+        console.log(JSON.stringify({ result }));
+      if (
+        process.env.TRELLIS_HOOKS === "0" ||
+        process.env.TRELLIS_DISABLE_HOOKS === "1"
+      ) {
+        report({ status: "skipped", reason: "hooks disabled" });
+        return;
+      }
+      const owner = listMemSessions({
+        filter: { platform: "pi-desktop", limit: Number.MAX_SAFE_INTEGER },
+      }).find((session) => session.id === id);
+      if (!owner?.cwd || owner.parent_id)
+        throw new Error("Unknown Desktop session");
+      if (!fs.existsSync(path.join(owner.cwd, ".pi-desktop", "trellis.json"))) {
+        report({ status: "skipped", reason: "project not initialized" });
+        return;
+      }
+      const wiki = desktopStore(owner.cwd);
+      await distillSession(wiki, id, {
+        platform: "pi-desktop",
+        automatic: true,
+        runPi: runPiModel,
+        desktopModels: desktopModels(options.models),
+        report: (result) => report({ ...result, project: wiki.codeRoot }),
+      });
+    });
+  memory
+    .command("desktop-settings <project>", { hidden: true })
+    .option("--wiki <path>")
+    .option("--models <json>")
+    .option("--model <key>")
+    .option("--root")
+    .option("--pause")
+    .option("--resume")
+    .option("--no-auto-publish")
+    .action(
+      async (
+        project: string,
+        options: {
+          wiki?: string;
+          models?: string;
+          model?: string;
+          root?: boolean;
+          pause?: boolean;
+          resume?: boolean;
+          autoPublish: boolean;
+        },
+      ) => {
+        const wiki = desktopStore(project);
+        if (options.model || options.pause || options.resume) {
+          if (wiki.root !== options.wiki)
+            throw new Error("Wiki binding changed");
+          if (options.model) {
+            await wiki.saveModel(
+              options.root ? "root" : "project",
+              "pi-desktop",
+              {
+                provider: "pi-desktop",
+                model: options.model,
+                auto: true,
+                autoPublish: options.autoPublish,
+              },
+            );
+          } else await wiki.setPaused(Boolean(options.pause));
+        }
+        const { profile, scope, authorized, paused } = wiki.desktopModel(
+          desktopModels(options.models),
+        );
+        const preferred = wiki.model("pi").profile;
+        console.log(
+          JSON.stringify({
+            wiki: wiki.root,
+            enabled: wiki.enabled(),
+            scope,
+            authorized,
+            paused,
+            inherited: !wiki.model("pi-desktop").profile && Boolean(profile),
+            provider: profile?.provider,
+            model: profile?.model,
+            auto: profile?.auto,
+            autoPublish: profile?.autoPublish !== false,
+            preferred:
+              preferred?.provider === "pi" ? preferred.model : undefined,
+            checkpoints: wiki
+              .checkpoints()
+              .filter((item) => item.source.startsWith("pi-desktop:")).length,
+            recent: wiki
+              .checkpoints()
+              .filter((item) => item.source.startsWith("pi-desktop:"))
+              .sort((a, b) => b.created.localeCompare(a.created))
+              .slice(0, 5)
+              .map((item) => ({
+                status: item.status,
+                created: item.created,
+                review: item.review,
+                failure: item.failure,
+                candidates: item.candidates.length,
+              })),
+          }),
+        );
       },
     );
   memory

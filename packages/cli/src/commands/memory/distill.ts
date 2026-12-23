@@ -268,11 +268,18 @@ export async function distill(
     host?: MemoryHost;
     piModel?: string;
     runPi?: PiModelRunner;
+    desktopModels?: Parameters<MemoryStore["desktopModel"]>[0];
   },
 ): Promise<Checkpoint | { status: "skipped"; reason: string }> {
   if (!store.enabled())
     return { status: "skipped", reason: "memory is disabled for this Wiki" };
-  const { profile: settings, authorized, paused } = store.model(options.host);
+  const {
+    profile: settings,
+    authorized,
+    paused,
+  } = options.host === "pi-desktop" && options.desktopModels
+    ? store.desktopModel(options.desktopModels)
+    : store.model(options.host);
   if (
     !settings ||
     !authorized ||
@@ -285,13 +292,15 @@ export async function distill(
   const language = store.language();
   let askModel: (prompt: Prompt) => Promise<ProviderResult>;
   let model = settings.model;
-  if (settings.provider === "pi") {
+  if (!("endpoint" in settings)) {
+    if (settings.provider !== options.host)
+      return { status: "skipped", reason: "host mismatch" };
     const run = options.runPi;
     model = model === "current" ? (options.piModel ?? "") : model;
     if (!model || !run)
       return {
         status: "skipped",
-        reason: "Pi model requires a running Pi extension",
+        reason: "Hosted model requires its running plugin",
       };
     askModel = ({ system, evidence }) =>
       run({ model, system, evidence, maxTokens: MAX_OUTPUT_TOKENS });

@@ -74,7 +74,17 @@ const piProfileSchema = z
     autoPublish: z.boolean().optional(),
   })
   .strict();
-const profileSchema = z.union([settingsSchema, piProfileSchema]);
+const profileSchema = z.union([
+  settingsSchema,
+  piProfileSchema,
+  piProfileSchema.extend({
+    provider: z.literal("pi-desktop"),
+    model: z
+      .string()
+      .max(250)
+      .regex(/^[^/\s]+\/\S+$/),
+  }),
+]);
 export type ModelProfile = z.infer<typeof profileSchema>;
 export type ModelScope = "root" | "project";
 const modelsSchema = z
@@ -360,6 +370,27 @@ export class MemoryStore {
     return `${path.join(path.dirname(this.modelFile(scope)), "memory-models.md")}:${host}`;
   }
 
+  desktopModel(
+    models: readonly { key: string; providerName: string; modelId: string }[],
+  ): ReturnType<MemoryStore["model"]> {
+    const own = this.model("pi-desktop");
+    if (own.profile) return own;
+    const pi = this.model("pi");
+    if (!pi.authorized || pi.profile?.provider !== "pi") return own;
+    const matches = models.filter(
+      (model) => model.providerName + "/" + model.modelId === pi.profile?.model,
+    );
+    if (matches.length !== 1) return own;
+    return {
+      ...pi,
+      profile: {
+        ...pi.profile,
+        provider: "pi-desktop" as const,
+        model: matches[0].key,
+      },
+    };
+  }
+
   model(host?: MemoryHost): {
     profile?: ModelProfile;
     scope?: ModelScope | "legacy";
@@ -402,8 +433,8 @@ export class MemoryStore {
   ): Promise<void> {
     scope = this.wikiRoot ? scope : "project";
     const profile = profileSchema.parse(value);
-    if (profile.provider === "pi" && host !== "pi")
-      throw new Error("Pi hosted models require the Pi profile");
+    if (!("endpoint" in profile) && host !== profile.provider)
+      throw new Error("Hosted models require the matching host profile");
     const dir = directory(
       directory(this.wikiRoot ?? this.root, ".runtime", true),
       "memory",
@@ -899,8 +930,8 @@ export class MemoryStore {
 function profileFingerprint(profile: ModelProfile): string {
   // Harmless changes to model choice or auto flags do not change the authorized data route.
   return digest(
-    profile.provider === "pi"
-      ? `pi:${profile.model}`
+    !("endpoint" in profile)
+      ? `${profile.provider}:${profile.model}`
       : JSON.stringify([
           profile.provider,
           profile.endpoint,

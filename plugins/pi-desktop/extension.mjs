@@ -101,12 +101,4 @@ export default function extension(pi) {
     const context = await trellisContext(pi, ctx);
     return { systemPrompt: event.systemPrompt + '\n\nProject-local Desktop skills: prefer these exact project files for matching requests, including when shared skills have the same name. Use Read on demand; resolve references relative to the skill directory.\n' + catalog + context };
   });
-  pi.on('agent_settled', async (event, ctx) => {
-    if (event?.aborted || event?.reason === 'aborted' || event?.reason === 'error') return;
-    if (process.env.TRELLIS_HOOKS === '0' || process.env.TRELLIS_DISABLE_HOOKS === '1') return;
-    try { if (!await trellisProject(pi, ctx.cwd)) return; } catch { return; }
-    const id = sessionId(ctx);
-    if (!id) return;
-    try { await runTrellis(pi, ['memory', 'hook', 'pi-desktop', id], { cwd: ctx.cwd, timeout: 20000 }); } catch { /* The next successful checkpoint can retry. */ }
-  });
 }

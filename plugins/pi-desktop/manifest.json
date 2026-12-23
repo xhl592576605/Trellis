@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "trellis.project-loader",
   "name": "Trellis Wiki (trellis-wiki)",
-  "version": "0.1.4",
+  "version": "0.1.9",
   "description": "Load project skills, workflow context and opt-in memory for Trellis Wiki.",
   "author": "xhl592576605",
   "repository": "https://github.com/xhl592576605/Trellis",
@@ -23,15 +23,36 @@
   "contributes": {
     "agentExtensions": [
       "extension.mjs"
+    ],
+    "commands": [
+      {
+        "id": "trellis.project-loader.memory",
+        "title": "Trellis Wiki: Memory / 记忆设置",
+        "keywords": [
+          "trellis",
+          "memory",
+          "记忆"
+        ]
+      }
     ]
   },
   "permissions": [
-    "agent.extension"
+    "agent.extension",
+    "models.list",
+    "agent.complete",
+    "ui.panel"
   ],
   "engines": {
     "piDesktop": ">=0.25.1"
   },
   "activationEvents": [
-    "onStartup"
-  ]
+    "onStartup",
+    "onCommand:trellis.project-loader.memory"
+  ],
+  "ui": {
+    "panel": "panel.html",
+    "title": "Trellis Wiki · Memory",
+    "width": 560,
+    "height": 640
+  }
 }
