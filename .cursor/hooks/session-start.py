@@ -1177,6 +1177,12 @@ Trellis compact SessionStart context. Use it to orient the session; load details
 
     output.write(get_trellis_instructions(code_root))
     output.write("\n\n")
+    if (trellis_dir / "MEMORY.md").is_file() and Path(__file__).with_name("memory_hook.py").is_file():
+        from memory_hook import recall
+
+        memory = recall(str(code_root))
+        if memory:
+            output.write(memory + "\n\n")
     output.write("<current-state>\n")
     output.write(
         _build_compact_current_state(code_root, trellis_dir, hook_input, spec_index_paths)
