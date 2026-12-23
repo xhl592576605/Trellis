@@ -1,3 +1,4 @@
+import { reportPiDesktopPlugin } from "../utils/pi-desktop-plugin.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -2552,6 +2553,7 @@ async function updateTemplates(options: UpdateOptions): Promise<void> {
   // early-return below. Never touches disk in --dry-run.
   if (!options.dryRun) {
     ensureGitattributes(cwd);
+    if (getConfiguredPlatforms(cwd).has("pi-desktop")) reportPiDesktopPlugin();
   }
 
   // Check if there's anything to do

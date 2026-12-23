@@ -57,6 +57,7 @@ Platform = Literal[
     "copilot",
     "droid",
     "pi",
+    "pi-desktop",
     "trae",
     "omp",
     "grok",
@@ -135,6 +136,8 @@ class CLIAdapter:
             return ".factory"
         elif self.platform == "pi":
             return ".pi"
+        elif self.platform == "pi-desktop":
+            return ".pi-desktop"
         elif self.platform == "trae":
             return ".trae"
         elif self.platform == "omp":
@@ -719,6 +722,7 @@ def get_cli_adapter(platform: str = "claude") -> CLIAdapter:
         "copilot",
         "droid",
         "pi",
+        "pi-desktop",
         "trae",
         "omp",
         "grok",
@@ -748,6 +752,7 @@ _ALL_PLATFORM_CONFIG_DIRS = (
     ".github/copilot",
     ".factory",
     ".pi",
+    ".pi-desktop",
     ".trae",
     ".omp",
     ".grok",
@@ -820,12 +825,15 @@ def detect_platform(project_root: Path) -> Platform:
         "copilot",
         "droid",
         "pi",
+        "pi-desktop",
         "trae",
         "omp",
         "grok",
         "kimi",
     ):
         return env_platform  # type: ignore
+    if os.environ.get("PI_DESKTOP_DATA_DIR") or (project_root / ".pi-desktop" / "trellis.json").is_file():
+        return "pi-desktop"
 
     # Check for .opencode directory (OpenCode-specific)
     if (project_root / ".opencode").is_dir():

@@ -37,6 +37,7 @@ import { collectCopilotTemplates } from "./copilot.js";
 import { collectDroidTemplates } from "./droid.js";
 import { collectDshTemplates } from "./dsh.js";
 import { collectPiTemplates } from "./pi.js";
+import { collectPiDesktopTemplates } from "./pi-desktop.js";
 import { collectReasonixTemplates } from "./reasonix.js";
 import { collectZcodeTemplates, configureZcode } from "./zcode.js";
 import { collectTraeTemplates } from "./trae.js";
@@ -101,6 +102,7 @@ const PLATFORM_FUNCTIONS: Record<AITool, PlatformFunctions> = {
   droid: fromTemplates(collectDroidTemplates),
   dsh: fromTemplates(collectDshTemplates),
   pi: fromTemplates(collectPiTemplates),
+  "pi-desktop": fromTemplates(collectPiDesktopTemplates),
   reasonix: fromTemplates(collectReasonixTemplates),
   zcode: { configure: configureZcode, collectTemplates: collectZcodeTemplates },
   trae: fromTemplates(collectTraeTemplates),

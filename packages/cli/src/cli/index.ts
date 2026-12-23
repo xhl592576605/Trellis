@@ -93,6 +93,7 @@ program
   .option("--droid", "Include Factory Droid commands")
   .option("--dsh", "Include DeepSeek Harness (dsh) skills")
   .option("--pi", "Include Pi Agent extension assets")
+  .option("--pi-desktop", "Include PI-Desktop project skills")
   .option("--reasonix", "Include Reasonix skills")
   .option("--zcode", "Include ZCode commands")
   .option("--omp", "Include Oh My Pi extension assets")
@@ -155,6 +156,7 @@ program
         options.devin = true;
         delete options.windsurf;
       }
+      options["pi-desktop"] = options.piDesktop;
       await init(options);
     } catch (error) {
       console.error(

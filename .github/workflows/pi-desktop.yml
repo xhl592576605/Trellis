@@ -1,0 +1,64 @@
+name: Trellis Wiki PI-Desktop plugin
+
+on:
+  push:
+    tags: ['pi-desktop-v*']
+    branches: [main]
+    paths:
+      - 'plugins/pi-desktop/**'
+      - 'plugins/pi-desktop.test.mjs'
+      - 'packages/cli/src/templates/pi-desktop/**'
+      - '.github/workflows/pi-desktop.yml'
+  pull_request:
+    paths:
+      - 'plugins/pi-desktop/**'
+      - 'plugins/pi-desktop.test.mjs'
+      - 'packages/cli/src/templates/pi-desktop/**'
+      - '.github/workflows/pi-desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --test plugins/pi-desktop.test.mjs
+      - name: Check the PluginPack artifact against the tagged source
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./plugins/pi-desktop/manifest.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "pi-desktop-v$version"
+          fi
+          package=packages/cli/src/templates/pi-desktop/trellis.project-loader-$version.piplug
+          unzip -t "$package"
+          files=(README.md extension.mjs external-store.mjs main.js manifest.json)
+          diff <(printf '%s\n' "${files[@]}" | sort) <(unzip -Z1 "$package" | sort)
+          for file in "${files[@]}"; do
+            unzip -p "$package" "$file" | cmp - "plugins/pi-desktop/$file"
+          done
+
+  release:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/pi-desktop-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish the verified plugin without changing the latest npm release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#pi-desktop-v}"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false \
+            --title "Trellis Wiki for PI-Desktop $version" \
+            --notes "Install the attached package in PI-Desktop to upgrade in place. Fully quit and reopen the app after upgrading." \
+            "packages/cli/src/templates/pi-desktop/trellis.project-loader-$version.piplug"

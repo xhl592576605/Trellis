@@ -14,6 +14,7 @@ export const MEM_SOURCE_KINDS = [
   "grok",
   "opencode",
   "pi",
+  "pi-desktop",
   "zcode",
 ] as const;
 export type MemSourceKind = (typeof MEM_SOURCE_KINDS)[number];

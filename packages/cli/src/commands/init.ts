@@ -1,3 +1,4 @@
+import { reportPiDesktopPlugin } from "../utils/pi-desktop-plugin.js";
 import { execSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -1024,6 +1025,7 @@ async function handleReinit(
     try {
       for (const tool of platformsToAdd) {
         const platformId = resolveCliFlag(tool as CliFlag);
+        if (platformId === "pi-desktop") reportPiDesktopPlugin();
         if (platformId) {
           if (configuredPlatforms.has(platformId)) {
             console.log(
@@ -1167,6 +1169,7 @@ interface InitOptions {
   droid?: boolean;
   dsh?: boolean;
   pi?: boolean;
+  "pi-desktop"?: boolean;
   reasonix?: boolean;
   zcode?: boolean;
   trae?: boolean;
@@ -2185,6 +2188,7 @@ export async function init(options: InitOptions): Promise<void> {
     // Configure selected tools by copying entire directories (dogfooding)
     for (const tool of tools) {
       const platformId = resolveCliFlag(tool);
+      if (platformId === "pi-desktop") reportPiDesktopPlugin();
       if (platformId) {
         console.log(
           chalk.blue(`📝 Configuring ${AI_TOOLS[platformId].name}...`),

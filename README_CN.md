@@ -48,6 +48,10 @@ trellis-wiki init --pi --codex
 trellis-wiki init --pi --storage ~/my-wiki --project my-project
 ```
 
+PI-Desktop 使用 `trellis-wiki init --pi-desktop`。项目技能保存在 `.pi-desktop/skills/`，用 `trellis update` 更新。安装并授权 **Trellis Wiki（trellis-wiki）** 后，可用 `/desktop-trellis-start` 启动工作流，用 `trellis mem list --platform pi-desktop` 查询桌面会话。
+
+插件上架后，可在 [PI-Desktop 插件市场](https://plugins.aiuo.net/) 核对 `trellis.project-loader` 的来源并开启自动更新。CLI 随附包和 GitHub 下载包均属于本地安装，直接打开同 ID 的新版包即可覆盖升级。升级后完全退出并重开 PI-Desktop（macOS 按 `⌘Q`），避免新会话复用旧扩展。详见[插件说明](plugins/pi-desktop/README.md)。
+
 无需注册开发者身份。初始化后会创建：
 
 ```text

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "trellis.project-loader",
+  "name": "Trellis Wiki (trellis-wiki)",
+  "version": "0.1.4",
+  "description": "Load project skills, workflow context and opt-in memory for Trellis Wiki.",
+  "author": "xhl592576605",
+  "repository": "https://github.com/xhl592576605/Trellis",
+  "homepage": "https://github.com/xhl592576605/Trellis/tree/main/plugins/pi-desktop",
+  "i18n": {
+    "zh-CN": {
+      "name": "Trellis Wiki（trellis-wiki）",
+      "description": "加载项目独立技能，自动注入当前会话的任务、工作流和项目记忆。",
+      "safetyNotes": "读取当前项目技能和绑定的 Wiki，运行 Git、Python 和 Trellis 命令。仅在已授权时提炼记忆。请仅在可信项目启用。"
+    },
+    "en": {
+      "name": "Trellis Wiki (trellis-wiki)",
+      "description": "Load project skills, workflow context and opt-in memory for Trellis Wiki.",
+      "safetyNotes": "Reads project skills and the linked wiki, runs Git, Python and Trellis commands, and extracts memory only when authorized. Enable only in trusted projects."
+    }
+  },
+  "main": "main.js",
+  "contributes": {
+    "agentExtensions": [
+      "extension.mjs"
+    ]
+  },
+  "permissions": [
+    "agent.extension"
+  ],
+  "engines": {
+    "piDesktop": ">=0.25.1"
+  },
+  "activationEvents": [
+    "onStartup"
+  ]
+}

@@ -23,6 +23,7 @@ export type AITool =
   | "droid"
   | "dsh"
   | "pi"
+  | "pi-desktop"
   | "reasonix"
   | "zcode"
   | "trae"
@@ -51,6 +52,7 @@ export type TemplateDir =
   | "droid"
   | "dsh"
   | "pi"
+  | "pi-desktop"
   | "reasonix"
   | "zcode"
   | "trae"
@@ -79,6 +81,7 @@ export type CliFlag =
   | "droid"
   | "dsh"
   | "pi"
+  | "pi-desktop"
   | "reasonix"
   | "zcode"
   | "trae"
@@ -96,6 +99,7 @@ export interface TemplateContext {
   cmdRefPrefix:
     | "/trellis:"
     | "/trellis-"
+    | "/desktop-trellis-"
     | "$"
     | "/"
     | "/skill trellis-"
@@ -449,6 +453,23 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
       agentCapable: true,
       hasHooks: true,
       cliFlag: "pi",
+    },
+  },
+  "pi-desktop": {
+    name: "PI-Desktop",
+    templateDirs: ["common"],
+    configDir: ".pi-desktop",
+    supportsAgentSkills: false,
+    cliFlag: "pi-desktop",
+    defaultChecked: false,
+    hasPythonHooks: false,
+    templateContext: {
+      cmdRefPrefix: "/desktop-trellis-",
+      executorAI: "Bash scripts or tool calls",
+      userActionLabel: "Slash commands",
+      agentCapable: true,
+      hasHooks: false,
+      cliFlag: "pi-desktop",
     },
   },
   reasonix: {

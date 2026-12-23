@@ -32,6 +32,9 @@ Trellis/
 ├── packages/core/                 # trellis-wiki-core SDK
 │   ├── src/{channel,mem,task,testing}/   # 公开子路径领域（mem 不进根 barrel）
 │   └── dist/                      # SDK 构建产物（勿手改）
+├── plugins/pi-desktop/            # Trellis Wiki 项目技能和上下文插件，CLI 随附同版 .piplug
+├── plugins/pi-desktop.test.mjs    # 插件项目隔离、会话身份和 Hook 测试（不随插件分发）
+├── .github/workflows/pi-desktop.yml # 校验插件包，按 pi-desktop-v* 标签发布 GitHub Release
 ├── marketplace/                   # 内置模板市场（--registry/workflow -m 默认拉取源，仓库内容）
 ├── .agents/ .claude/ .pi/ .codex/ .opencode/ … # 本仓库的平台接入和技能，记忆 Hook 使用本地构建
 ├── .trellis -> ~/.trellis-wiki/Trellis/  # 仅浏览链接；真实数据：

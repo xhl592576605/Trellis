@@ -47,7 +47,7 @@ async function distillSession(
     return;
   if (!/^[a-zA-Z0-9._-]{4,160}$/.test(sessionId))
     throw new Error("Invalid native session ID");
-  const { session, turns } = extractMemDialogue({
+  const { session, turns, warnings } = extractMemDialogue({
     sessionId,
     exactSession: true,
     filter: { platform, cwd: store.codeRoot },
@@ -58,6 +58,16 @@ async function distillSession(
     new MemoryStore(session.cwd).root !== store.root
   ) {
     throw new Error("Session source does not belong to this Trellis project");
+  }
+  if (
+    platform === "pi-desktop" &&
+    warnings.some((warning) => warning.code.startsWith("PI_DESKTOP_"))
+  ) {
+    if (!options.automatic)
+      throw new Error(
+        "PI-Desktop session history could not be decoded completely",
+      );
+    return;
   }
   if (options.automatic && session.parent_id) return;
   const result = await distill(store, `${platform}:${session.id}`, turns, {
@@ -142,7 +152,10 @@ export function registerMemoryCommand(
       "--allow-remote",
       "Authorize sending selected project session evidence to this HTTPS endpoint",
     )
-    .option("--host <host>", "pi, claude, codex, opencode, or default")
+    .option(
+      "--host <host>",
+      "pi, pi-desktop, claude, codex, opencode, or default",
+    )
     .option("--project", "Save to this project's override file")
     .option(
       "--auto",

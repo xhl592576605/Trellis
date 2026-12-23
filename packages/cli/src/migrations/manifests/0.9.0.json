@@ -1,0 +1,8 @@
+{
+  "version": "0.9.0",
+  "description": "Add PI-Desktop as an independent Trellis Wiki platform",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- Run `trellis init --pi-desktop` to add project-local skills in `.pi-desktop/skills/` alongside existing Pi projects. Use `/desktop-trellis-start` in Desktop.\n- Install the bundled Trellis Wiki plugin 0.1.4 in trusted projects and grant `agent.extension` for session-specific task, workflow and memory context. Upgrade a local installation in place and fully quit and reopen Desktop.\n- Use `trellis mem list --platform pi-desktop` to browse project sessions. Automatic memory extraction requires an authorized model and an eligible session.\n- Upgrade the global CLI and run `trellis update` in existing projects to refresh scripts and configured platform resources. Existing Wiki paths and data are preserved.",
+  "migrations": []
+}

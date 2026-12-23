@@ -52,6 +52,7 @@ _KNOWN_PLATFORMS = {
     "kiro",
     "copilot",
     "pi",
+    "pi-desktop",
     "trae",
     "grok",
     "kimi",
@@ -153,6 +154,7 @@ _ENV_PLATFORM_ALIASES = {
 # is ZCode, while later shell commands see only the shared env name and resolve
 # it through the claude entry. Canonicalize both paths to one runtime filename.
 _CONTEXT_KEY_PLATFORM_ALIASES = {
+    "pi-desktop": "pi_desktop",
     "zcode": "claude",
     # Factory Droid's config directory is `.factory/`, so a hook that names its
     # platform after the directory it was installed in reports "factory". Its
@@ -360,6 +362,14 @@ def _lookup_env_context_key(platform_name: str | None) -> str | None:
     are present, there is no session-scoped active task.
     """
     env_platform_name = _env_platform_name(platform_name)
+    if env_platform_name in (None, "pi-desktop") and os.environ.get("PI_DESKTOP_DATA_DIR"):
+        scratch = os.environ.get("PI_SCRATCH_DIR")
+        if scratch:
+            root = Path(os.environ["PI_DESKTOP_DATA_DIR"]).expanduser().resolve() / "scratch"
+            directory = Path(scratch).resolve()
+            if directory.parent == root and re.fullmatch(r"[a-zA-Z0-9_-]{4,160}", directory.name):
+                return f"pi_desktop_{directory.name}"
+        return None
 
     for name, keys in _iter_env_keys(_ENV_SESSION_KEYS, env_platform_name):
         for key in keys:
@@ -553,6 +563,8 @@ def resolve_context_key(
 
     if allow_environment_context:
         env_context_key = _lookup_env_context_key(platform_name)
+        if os.environ.get("PI_DESKTOP_DATA_DIR") and platform_name in (None, "session", "pi-desktop"):
+            return env_context_key
         if env_context_key:
             return env_context_key
 
@@ -686,7 +698,7 @@ def resolve_active_task(
         if active:
             return active
 
-    if allow_single_session_fallback:
+    if allow_single_session_fallback and not os.environ.get("PI_DESKTOP_DATA_DIR"):
         fallback = _resolve_single_session_fallback(repo_root)
         if fallback is not None:
             return fallback

@@ -58,7 +58,13 @@ export const settingsSchema = z.object({
   autoPublish: z.boolean().optional(),
 });
 export type MemorySettings = z.infer<typeof settingsSchema>;
-export const memoryHosts = ["claude", "codex", "opencode", "pi"] as const;
+export const memoryHosts = [
+  "claude",
+  "codex",
+  "opencode",
+  "pi",
+  "pi-desktop",
+] as const;
 export type MemoryHost = (typeof memoryHosts)[number];
 const piProfileSchema = z
   .object({

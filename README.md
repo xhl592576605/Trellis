@@ -48,6 +48,10 @@ trellis-wiki init --pi --codex
 trellis-wiki init --pi --storage ~/my-wiki --project my-project
 ```
 
+For PI-Desktop, run `trellis-wiki init --pi-desktop`. Project skills live in `.pi-desktop/skills/` and refresh with `trellis update`. Install and authorize **Trellis Wiki (trellis-wiki)** to use `/desktop-trellis-start`. Query Desktop history with `trellis mem list --platform pi-desktop`.
+
+When available, verify the source of `trellis.project-loader` in the [PI-Desktop marketplace](https://plugins.aiuo.net/) and enable auto-update. CLI and GitHub packages are local installs. Open a newer package with the same ID to upgrade in place. Fully quit and reopen PI-Desktop after upgrading (`⌘Q` on macOS) to clear cached extensions. See the [plugin guide](plugins/pi-desktop/README.md).
+
 No developer registration is required. Initialization creates:
 
 ```text

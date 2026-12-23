@@ -4,6 +4,11 @@
  */
 
 import {
+  desktopListSessions,
+  desktopExtractDialogue,
+} from "./adapters/pi-desktop.js";
+import { searchInDialogue } from "./search.js";
+import {
   claudeExtractDialogue,
   claudeListSessions,
   claudeSearch,
@@ -68,11 +73,7 @@ export interface MemTurnsAndEvents {
 export interface MemPlatformAdapter {
   list: (f: MemFilter, warnings: MemWarning[]) => MemSessionInfo[];
   extract: (s: MemSessionInfo, warnings: MemWarning[]) => DialogueTurn[];
-  search: (
-    s: MemSessionInfo,
-    kw: string,
-    warnings: MemWarning[],
-  ) => SearchHit;
+  search: (s: MemSessionInfo, kw: string, warnings: MemWarning[]) => SearchHit;
   collect: (s: MemSessionInfo, warnings: MemWarning[]) => MemTurnsAndEvents;
   phaseSupported: boolean;
   prepare?: (dbPath: string, warnings: MemWarning[]) => void;
@@ -119,6 +120,17 @@ export const MEM_PLATFORMS: Record<MemSourceKind, MemPlatformAdapter> = {
     extract: (s) => piExtractDialogue(s),
     search: (s, kw) => piSearch(s, kw),
     collect: (s) => collectPiTurnsAndEvents(s),
+  },
+  "pi-desktop": {
+    phaseSupported: false,
+    list: desktopListSessions,
+    extract: desktopExtractDialogue,
+    search: (s, kw, warnings) =>
+      searchInDialogue(desktopExtractDialogue(s, warnings), kw),
+    collect: (s, warnings) => ({
+      turns: desktopExtractDialogue(s, warnings),
+      events: [],
+    }),
   },
   zcode: {
     phaseSupported: true,

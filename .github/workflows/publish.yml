@@ -23,6 +23,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'pi-desktop-v')
     runs-on: ubuntu-latest
     permissions:
       contents: read
