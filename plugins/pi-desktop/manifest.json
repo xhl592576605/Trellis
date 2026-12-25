@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "trellis.project-loader",
   "name": "Trellis Wiki (trellis-wiki)",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Load project skills, workflow context and opt-in memory for Trellis Wiki.",
   "author": "xhl592576605",
   "repository": "https://github.com/xhl592576605/Trellis",

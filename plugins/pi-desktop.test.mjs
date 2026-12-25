@@ -75,6 +75,98 @@ test('only the bound workspace runs context hooks using the Desktop session ID',
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
+test('startup stays stable while changed task reminders replay at their original anchors', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'desktop-cache-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const previousDataDir = process.env.PI_DESKTOP_DATA_DIR;
+  process.env.PI_DESKTOP_DATA_DIR = cwd;
+  t.after(() => { if (previousDataDir === undefined) delete process.env.PI_DESKTOP_DATA_DIR; else process.env.PI_DESKTOP_DATA_DIR = previousDataDir; });
+  const marker = join(cwd, '.pi-desktop'), project = join(cwd, 'wiki', 'sample');
+  const skill = join(marker, 'skills', 'trellis-start'), git = join(cwd, '.git');
+  const session = 'cache-session', scratch = join(cwd, 'scratch', session);
+  for (const dir of [skill, project, git, scratch]) mkdirSync(dir, { recursive: true });
+  writeFileSync(join(skill, 'SKILL.md'), 'Start');
+  writeFileSync(join(marker, 'trellis.json'), '{"schemaVersion":1}');
+  writeFileSync(join(cwd, '.treills.conf.json'), '{"storage":"wiki","project":"sample"}');
+  writeFileSync(join(project, 'project.json'), JSON.stringify({name:'sample', codeRoot:cwd, gitCommonDir:git}));
+  writeFileSync(join(project, 'workflow.md'), '[workflow-state:planning]\nPlan first.\n[/workflow-state:planning]\n[workflow-state:in_progress]\nImplement.\n[/workflow-state:in_progress]');
+  let task = 'planning', gitState = 'clean', memory = 'remember initial', memoryCalls = 0, phaseCalls = 0, memoryFails = false;
+  const base = 'Original\n\nYour scratch directory for this session is ' + String.fromCharCode(96) + scratch + String.fromCharCode(96) + ' (in Bash: $PI_SCRATCH_DIR).';
+  const ctx = {cwd, sessionManager:{getSessionId:()=>session}};
+  const register = () => {
+    const handlers = new Map();
+    extension({on:(name,fn)=>handlers.set(name,fn), exec:async (command,args)=>{
+      if(command==='git')return {code:0,stdout:'.git'};
+      if(command==='trellis'){memoryCalls++;return memoryFails ? {code:143,stdout:''} : {code:0,stdout:memory ? '<trellis-memory>'+memory+'</trellis-memory>' : ''};}
+      if(args.includes('phase')){phaseCalls++;return {code:0,stdout:'Phase index'};}
+      return {code:0,stdout:'Overview '+gitState+'\n## CURRENT TASK\nPath: tasks/example\nStatus: '+task+'\n\n## ACTIVE TASKS\nOther tasks'};
+    }});
+    return handlers;
+  };
+  let handlers=register();
+  const start=()=>handlers.get('before_agent_start')({systemPrompt:base},ctx);
+  const projectMessages=async messages=>(await handlers.get('context')({messages},ctx))?.messages ?? messages;
+  const u1={role:'user',content:'start',timestamp:1}, a1={role:'assistant',content:[],timestamp:2};
+  const u2={role:'user',content:'continue',timestamp:3}, u3={role:'user',content:'implement',timestamp:4};
+  const first=(await start()).systemPrompt;
+  const firstMessages=await projectMessages([u1]);
+  assert.equal(firstMessages.length,2);
+  assert.match(firstMessages[1].content,/Plan first/);
+  assert.deepEqual(await projectMessages(firstMessages),firstMessages);
+  gitState='modified';memory='new memory';
+  assert.equal((await start()).systemPrompt,first);
+  const second=await projectMessages([u1,a1,u2]);
+  assert.deepEqual(second.slice(0,2),firstMessages);
+  assert.equal(second.length,4);
+  task='in_progress';
+  assert.equal((await start()).systemPrompt,first);
+  const third=await projectMessages([u1,a1,u2,u3]);
+  assert.deepEqual(third.slice(0,4),second);
+  assert.match(third.at(-1).content,/Implement/);
+  assert.equal(memoryCalls,1);assert.equal(phaseCalls,1);
+  handlers=register();
+  assert.equal((await start()).systemPrompt,first);
+  assert.deepEqual(await projectMessages([u1,a1,u2,u3]),third);
+  assert.equal(memoryCalls,1);assert.equal(phaseCalls,1);
+  // Retrying the same user turn may observe a changed task. Keep earlier
+  // anchors intact while updating only the retried turn's reminder.
+  task='planning';
+  await start();
+  const retry=await projectMessages([u1,a1,u2,u3]);
+  assert.deepEqual(retry.slice(0,4),third.slice(0,4));
+  assert.match(retry.at(-1).content,/Plan first/);
+  task='in_progress';
+  await start();
+  assert.deepEqual(await projectMessages([u1,a1,u2,u3]),third);
+  const u4={role:'user',content:'after compact',timestamp:5};
+  await start();
+  const compacted=await projectMessages([u4]);
+  assert.equal(compacted.length,2);assert.match(compacted[1].content,/Implement/);
+  writeFileSync(join(cwd,'wiki','memory-models.yaml'),'enabled: false');memory='';
+  const disabled=(await start()).systemPrompt;
+  assert.doesNotMatch(disabled,/<trellis-memory>/);
+  assert.equal(memoryCalls,2);
+  // Configuration changes invalidate the old preview. A failure stays outside
+  // the prompt and is retried until the first successful snapshot.
+  writeFileSync(join(cwd,'wiki','memory-models.yaml'),'enabled: true');
+  memoryFails=true;
+  assert.equal((await start()).systemPrompt,disabled);
+  memoryFails=false;memory='fresh memory';
+  const refreshed=(await start()).systemPrompt;
+  assert.match(refreshed,/<trellis-memory>fresh memory<\/trellis-memory>/);
+  assert.equal((await start()).systemPrompt,refreshed);
+  assert.equal(memoryCalls,4);
+  const summary={role:'compactionSummary',summary:'prior work',timestamp:6};
+  const compactedSummary=await projectMessages([summary]);
+  assert.equal(compactedSummary.length,2);assert.match(compactedSummary[1].content,/Implement/);
+  assert.deepEqual(await projectMessages(compactedSummary),compactedSummary);
+  const unrelated={...ctx,sessionManager:{getSessionId:()=> 'other-session'}};
+  assert.deepEqual((await handlers.get('context')({messages:third},unrelated)).messages,[u1,a1,u2,u3]);
+  writeFileSync(join(project,'project.json'),JSON.stringify({name:'sample',codeRoot:cwd,gitCommonDir:project}));
+  assert.match((await start()).systemPrompt,/Project resolution failed/);
+  assert.deepEqual(await projectMessages(third),[u1,a1,u2,u3]);
+});
+
 test('main plugin processes completed event owners once using isolated model evidence', async () => {
   const handlers = new Map();
   const calls = [];

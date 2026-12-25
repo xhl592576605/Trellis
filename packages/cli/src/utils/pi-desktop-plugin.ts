@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compareVersions } from "./compare-versions.js";
 
 const pluginId = "trellis.project-loader";
-const bundledVersion = "0.1.9";
+const bundledVersion = "0.1.10";
 const minimumVersion = "0.1.3";
 
 export function reportPiDesktopPlugin(): void {
