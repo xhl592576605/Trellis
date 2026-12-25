@@ -1,6 +1,8 @@
 # Trellis Wiki (trellis-wiki) for PI-Desktop
 
-Run `trellis init --pi-desktop` in each project. The plugin reads that project's `.pi-desktop/skills/` and registers commands such as `/desktop-trellis-start`. Use `trellis update` in the project to refresh its resources.
+A trusted checkout with a valid `.treills.conf.json` and matching Wiki binding can load session context even without Desktop skills or a Desktop marker. The extension checks the configured project and its Git or checkout identity before running Wiki scripts. An invalid explicit Desktop marker blocks context loading.
+
+Run `trellis init --pi-desktop` to add Desktop files and commands such as `/desktop-trellis-start`. Use `trellis update` to refresh those resources. PD-registered IDs take precedence for automatic matching. Only additional files from `.pi-desktop/skills/` are listed under `<project_skills>` with absolute paths for Read. Explicit Desktop commands still load their project files. Prompt Policy 0.3.1 groups both catalogs under `<skills>` in either extension order.
 
 ## Install and update
 
@@ -10,9 +12,9 @@ Run `trellis init --pi-desktop` in each project. The plugin reads that project's
 
 Grant `agent.extension` only in trusted projects. The extension checks the Wiki binding before each user turn.
 
-## Cache-friendly context (0.1.10)
+## Session context (0.1.11)
 
-The system prompt includes a session-start overview, project skill catalog, workflow index and the initial permitted memory preview. Workflow and memory configuration changes invalidate their respective snapshots. The current task and its workflow breadcrumb are refreshed for each user turn, and changed reminders are projected into the model context at the corresponding message. Previous reminders retain their original positions on tool continuations and later turns. Read live project details and memory on demand.
+The startup snapshot follows native Pi order with session guidance, a one-time first-reply notice, overview, optional authorized memory, workflow index and a final routing cue. Workflow and memory configuration changes invalidate their respective snapshots. The current task and its workflow breadcrumb are refreshed for each user turn, and changed reminders are projected into the model context at the corresponding message. Previous reminders retain their original positions on tool continuations and later turns. Read live project details and memory on demand.
 
 Small session snapshots and reminder anchors are stored atomically in the host-owned session scratch directory, scoped to the verified checkout and Wiki binding. On resume they can be replayed without editing the transcript. After compaction the latest necessary reminder is restored. When scratch storage is unavailable the extension uses in-process state for the current runtime. Refresh failures appear as plugin notifications, and a failed memory refresh after a configuration change clears the previous preview until a successful retry. No additional permissions are required.
 

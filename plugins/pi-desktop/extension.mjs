@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, realpathSync, statSync, lstatSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, lstatSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join, relative, isAbsolute, resolve, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
@@ -7,6 +7,58 @@ import { readExternalStore } from './external-store.mjs';
 function inside(root, file) {
   const rel = relative(root, file);
   return rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !isAbsolute(rel);
+}
+
+// Desktop plugins ship without a YAML dependency. Read only the description
+// scalar in leading front matter, never a field from the instruction body.
+function skillDescription(body, fallback) {
+  const header = body.replaceAll('\r\n', '\n').match(/^---\n([\s\S]*?)\n---(?:\n|$)/)?.[1];
+  const match = header?.match(/^description:[ \t]*(.*)$/m);
+  if (!match) return fallback;
+  let value = match[1].trim();
+  if (/^[>|][+-]?(?:\s+#.*)?$/.test(value) || !value) {
+    const rest = header.slice(match.index + match[0].length);
+    value = rest.match(/^(?:\n(?:[ \t]+[^\n]*|(?=\n|$)))*/)?.[0] || '';
+  } else if (value.startsWith('"') && value.endsWith('"')) {
+    try { value = JSON.parse(value); } catch { value = value.slice(1, -1); }
+  } else if (value.startsWith("'") && value.endsWith("'")) {
+    value = value.slice(1, -1).replaceAll("''", "'");
+  }
+  return value.replace(/\s+/g, ' ').trim().slice(0, 2048) || fallback;
+}
+
+function escapeXml(text) {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+// Recognize only the host catalog (raw PD or the formatted Prompt Policy
+// catalog). Mentions in project instructions do not register a Skill ID.
+function withProjectSkills(prompt, skills) {
+  if (!skills.length) return prompt;
+  const raw = prompt.match(/(?:^|\n\n)# Skills\n\nPlugins have taught you the following skills\.[^\n]*((?:\n\n- `[^`\n]+` — [^\n]+)*)/);
+  const formatted = !raw && prompt.match(/(?:^|\n\n)<skills>\n[^<]*<available_skills>\n([\s\S]*?)\n<\/available_skills>\n(?=<\/skills>)/);
+  const ids = new Set();
+  if (raw) for (const m of raw[1].matchAll(/^- `([^`]+)` — /gm)) ids.add(m[1]);
+  if (formatted) for (const m of formatted[1].matchAll(/^    <id>([^<]+)<\/id>$/gm)) ids.add(m[1]);
+  const files = skills.filter(skill => !ids.has(skill.name));
+  if (!files.length) return prompt;
+  const catalog = [
+    '<project_skills>',
+    'File-only skills: use Read with the absolute location for a matching file, once per task. Resolve references relative to its directory.',
+    ...files.map(s => '  <skill>\n    <name>' + s.name + '</name>\n    <description>' + escapeXml(s.description) +
+      '</description>\n    <location>' + escapeXml(s.file) + '</location>\n  </skill>'),
+    '</project_skills>',
+  ].join('\n');
+  if (formatted) {
+    const end = formatted.index + formatted[0].length;
+    return prompt.slice(0, end) + '\n' + catalog + '\n' + prompt.slice(end);
+  }
+  // Prompt Policy omits <skills> entirely when PD has no registered skills.
+  if (!raw && prompt.includes('\n</rules>\n\n') && !prompt.includes('\n<skills>\n')) {
+    const end = prompt.search(/\n\n<(?:model|cwd)>/);
+    if (end >= 0) return prompt.slice(0, end) + '\n\n<skills>\n' + catalog + '\n</skills>' + prompt.slice(end);
+  }
+  return prompt + '\n\n' + catalog;
 }
 
 export function projectSkills(cwd) {
@@ -22,8 +74,7 @@ export function projectSkills(cwd) {
         const file = realpathSync(join(root, entry.name, 'SKILL.md'));
         if (!inside(root, file) || !statSync(file).isFile() || statSync(file).size > 128 * 1024) continue;
         const body = readFileSync(file, 'utf8');
-        const description = body.match(/^---\r?\n[\s\S]*?^description:\s*([^\r\n]+)/m)?.[1]?.trim().slice(0, 240) || entry.name;
-        result.push({ name: entry.name, file: join('.pi-desktop','skills',entry.name,'SKILL.md'), description });
+        result.push({ name: entry.name, file, description: skillDescription(body, entry.name) });
         if (result.length >= 64) break;
       } catch { /* An unavailable skill does not hide the other skills. */ }
     }
@@ -40,9 +91,12 @@ async function runTrellis(pi, args, options) {
 }
 
 async function trellisProject(pi, cwd) {
-  let marker;
-  try { marker = JSON.parse(readFileSync(join(cwd, '.pi-desktop', 'trellis.json'), 'utf8')); } catch { return null; }
-  if (marker.schemaVersion !== 1) throw new Error('Unsupported project marker schema');
+  // A Desktop marker is optional for existing Wiki checkouts. Never ignore
+  // an invalid explicit marker or skip readExternalStore's reverse binding.
+  const marker = join(cwd, '.pi-desktop', 'trellis.json');
+  if (lstatSync(marker, {throwIfNoEntry:false}) && JSON.parse(readFileSync(marker, 'utf8')).schemaVersion !== 1) {
+    throw new Error('Unsupported project marker schema');
+  }
   const result = await pi.exec('git', ['rev-parse', '--git-common-dir'], { cwd, timeout: 2500 });
   const common = result.code === 0 && result.stdout.trim() ? realpathSync(resolve(cwd, result.stdout.trim())) : null;
   return readExternalStore(cwd, common);
@@ -162,6 +216,18 @@ async function contextCommand(pi, ctx, command, args, options, label) {
   return null;
 }
 
+// Keep the one-shot notice aligned with the native Pi extension template.
+const FIRST_REPLY_NOTICE = `<first-reply-notice>
+On the first visible assistant reply in this session, briefly acknowledge that Trellis SessionStart context loaded.
+Choose the acknowledgment language in this order:
+1. Use the language of the user's current request (the user message that triggered this reply).
+2. If that request has no clear natural language, use an explicitly established project communication language.
+3. If neither provides a language, output the language-neutral fallback exactly: \`Trellis SessionStart ✓\`.
+Continue directly with the user's request after the acknowledgment.
+The acknowledgment must not alter the language used for the remainder of the response.
+This notice is one-shot: do not repeat it after the first visible assistant reply in this session.
+</first-reply-notice>`;
+
 async function loadContext(pi, ctx, store, id, state) {
   const python = process.platform === 'win32' ? 'python' : 'python3';
   const script = join(store.projectDir, 'scripts', 'get_context.py');
@@ -187,11 +253,15 @@ async function loadContext(pi, ctx, store, id, state) {
     // A failed refresh after a configuration change must not retain a possibly revoked preview.
     state.memoryRevision = output === null ? '' : memoryRevision;
   }
-  const sections = ['<trellis-startup>', 'This is the session-start snapshot. Use the latest trellis-runtime-context message for the current task and workflow state; query live project details and memory on demand.'];
+  const sections = [
+    '<trellis-startup>',
+    '<session-context>\nTrellis compact SessionStart context. Use the latest trellis-runtime-context message for current task and workflow state. Load live details on demand.\n</session-context>',
+    FIRST_REPLY_NOTICE,
+  ];
   if (state.overview) sections.push('<session-overview>\n' + state.overview + '\n</session-overview>');
-  if (state.workflow) sections.push('<trellis-workflow>\n' + state.workflow + '\n</trellis-workflow>');
   if (state.memory) sections.push(state.memory);
-  sections.push('</trellis-startup>');
+  if (state.workflow) sections.push('<trellis-workflow>\n' + state.workflow + '\n</trellis-workflow>');
+  sections.push('<ready>\nUse the current workflow state to decide whether to create, continue, or skip a Trellis task.\n</ready>', '</trellis-startup>');
   return { startup: sections.join('\n\n'), reminder: taskReminder(overview || '', workflow, store.projectDir) };
 }
 export default function extension(pi) {
@@ -214,17 +284,19 @@ export default function extension(pi) {
   });
   pi.on('before_agent_start', async (event, ctx) => {
     active = null;
-    const skills = projectSkills(ctx.cwd);
-    if (!skills.length) return;
-    const catalog = skills.map(s => '- ' + s.name + ': ' + s.description + ' (' + s.file + ')').join('\n');
-    const base = event.systemPrompt + '\n\nProject-local Desktop skills: prefer these exact project files for matching requests, including when shared skills have the same name. Use Read on demand; resolve references relative to the skill directory.\n' + catalog;
-    if (process.env.TRELLIS_HOOKS === '0' || process.env.TRELLIS_DISABLE_HOOKS === '1') return {systemPrompt: base + '\n<trellis-hook-status>Hooks disabled by environment.</trellis-hook-status>'};
+    if (!ctx.cwd) return;
+    const base = withProjectSkills(event.systemPrompt, projectSkills(ctx.cwd));
+    if (!existsSync(join(ctx.cwd, '.treills.conf.json'))) {
+      if (base !== event.systemPrompt) return {systemPrompt: base};
+      return;
+    }
+    if (process.env.TRELLIS_HOOKS === '0' || process.env.TRELLIS_DISABLE_HOOKS === '1') return {systemPrompt: base + '\n\n<trellis-hook-status>Hooks disabled by environment.</trellis-hook-status>'};
     let store;
     try { store = await trellisProject(pi, ctx.cwd); }
-    catch { return {systemPrompt: base + '\n<trellis-hook-status>Project resolution failed. Check the Trellis project binding.</trellis-hook-status>'}; }
-    if (!store) return {systemPrompt: base + '\n<trellis-hook-status>Project marker unavailable.</trellis-hook-status>'};
+    catch { return {systemPrompt: base + '\n\n<trellis-hook-status>Project resolution failed. Check the Trellis project binding.</trellis-hook-status>'}; }
+    if (!store) return {systemPrompt: base + '\n\n<trellis-hook-status>Wiki binding unavailable.</trellis-hook-status>'};
     const id = sessionId(ctx);
-    if (!id) return {systemPrompt: base + '\nRead the project trellis-start skill to load context using the session-bound Bash tool.'};
+    if (!id) return {systemPrompt: base + '\n\n<trellis-hook-status>Desktop session ID unavailable. Load context using session-bound Bash before starting a task.</trellis-hook-status>'};
     const scope = JSON.stringify([id, realpathSync(ctx.cwd), realpathSync(store.projectDir)]);
     const file = cacheFile(id, scope);
     let state = caches.get(scope);

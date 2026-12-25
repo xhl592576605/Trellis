@@ -37,6 +37,68 @@ test('project skills and commands resolve against the invoking workspace', async
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('only unregistered Desktop files use Read in both raw and formatted prompts', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'desktop-catalog-'));
+  t.after(() => rmSync(cwd, {recursive:true, force:true}));
+  const add = (name, description) => {
+    const dir = join(cwd, '.pi-desktop', 'skills', name);
+    mkdirSync(dir, {recursive:true});
+    writeFileSync(join(dir, 'SKILL.md'), '---\ndescription: ' + description + '\n---\nprivate body');
+  };
+  add('trellis-check', 'registered duplicate');
+  add('trellis-start', '>-\n  Load <session> &\n  review tasks.\nother: value');
+  add('trellis-doc', '"Quoted: text"');
+  const handlers = new Map();
+  extension({on:(name, fn) => handlers.set(name, fn)});
+  const start = async systemPrompt => (await handlers.get('before_agent_start')({systemPrompt}, {cwd})).systemPrompt;
+  const raw = '# Skills\n\nPlugins have taught you the following skills.\n\n- `trellis-check` — Check\n\n# Project instructions\n\n- `trellis-start` — example';
+  const xml = '<skills>\nGuide\n\n<available_skills>\n  <skill>\n    <id>trellis-check</id>\n  </skill>\n</available_skills>\n</skills>\n\n<cwd>here</cwd>';
+  for (const prompt of [raw, xml]) {
+    const output = await start(prompt);
+    assert.doesNotMatch(output, /registered duplicate|private body|other: value|prefer these exact/);
+    assert.match(output, /<project_skills>\n.*Read/);
+    assert.match(output, /<description>Load &lt;session&gt; &amp; review tasks\.<\/description>/);
+    assert.match(output, /<description>Quoted: text<\/description>/);
+    assert.ok(output.includes('<location>' + projectSkills(cwd).find(s => s.name === 'trellis-start').file + '</location>'));
+    assert.ok(projectSkills(cwd).every(s => s.file.startsWith('/') || /^[A-Za-z]:/.test(s.file)));
+    if (prompt === xml) assert.match(output, /<\/available_skills>\n\n<project_skills>[\s\S]*<\/project_skills>\n<\/skills>/);
+  }
+  const empty = await start('Identity\n\n<rules>\n- keep\n</rules>\n\n<cwd>here</cwd>');
+  assert.match(empty, /<skills>\n<project_skills>[\s\S]*<\/project_skills>\n<\/skills>\n\n<cwd>/);
+});
+
+test('a verified Wiki without Desktop skills or marker gets startup and no-task routing', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'desktop-wiki-'));
+  t.after(() => rmSync(cwd, {recursive:true, force:true}));
+  const wiki = join(cwd, 'wiki', 'sample');
+  mkdirSync(wiki, {recursive:true});
+  const handlers = new Map(), commands = [];
+  extension({on:(name, fn) => handlers.set(name, fn), exec:async command => {
+    commands.push(command);
+    return {code:0, stdout:command === 'python3' || command === 'python' ? '## CURRENT TASK\n(none)' : ''};
+  }});
+  const ctx = {cwd, sessionManager:{getSessionId:()=> 'plain-session'}};
+  const start = () => handlers.get('before_agent_start')({systemPrompt:'original'}, ctx);
+  assert.equal(await start(), undefined);
+  assert.deepEqual(commands, []);
+  writeFileSync(join(cwd, '.treills.conf.json'), '{"storage":"wiki","project":"sample"}');
+  writeFileSync(join(wiki, 'project.json'), JSON.stringify({name:'sample', codeRoot:wiki}));
+  assert.match((await start()).systemPrompt, /Project resolution failed/);
+  assert.deepEqual(commands, ['git']);
+  writeFileSync(join(wiki, 'project.json'), JSON.stringify({name:'sample', codeRoot:cwd}));
+  writeFileSync(join(wiki, 'workflow.md'), '[workflow-state:no_task]\nAsk before creating.\n[/workflow-state:no_task]');
+  const output = (await start()).systemPrompt;
+  assert.match(output, /<trellis-startup>/);
+  assert.doesNotMatch(output, /project_skills|<trellis-memory/);
+  const projected = await handlers.get('context')({messages:[{role:'user', content:'Hello'}]},ctx);
+  assert.match(projected.messages[1].content, /Status: no_task\nAsk before creating/);
+  mkdirSync(join(cwd, '.pi-desktop'));
+  writeFileSync(join(cwd, '.pi-desktop', 'trellis.json'), '{bad');
+  commands.length = 0;
+  assert.match((await start()).systemPrompt, /Project resolution failed/);
+  assert.deepEqual(commands, []);
+});
+
 test('only the bound workspace runs context hooks using the Desktop session ID', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'desktop-context-'));
   try {
@@ -67,7 +129,7 @@ test('only the bound workspace runs context hooks using the Desktop session ID',
     assert.deepEqual(calls.map(c => c.command), ['git']);
     bind(git);
     const { systemPrompt } = await start();
-    assert.match(systemPrompt, /^original.*<session-overview>.*<trellis-workflow>.*<trellis-memory>/s);
+    assert.match(systemPrompt, /^original.*<session-context>.*<first-reply-notice>.*one-shot.*<session-overview>.*<trellis-memory>.*<trellis-workflow>.*<ready>.*<\/trellis-startup>$/s);
     assert.equal(calls[2].options.env.TRELLIS_CONTEXT_ID, 'pi_desktop_sample-session');
     assert.deepEqual(calls[4].args, ['memory', 'context']);
     assert.equal(handlers.has('agent_settled'), false);
