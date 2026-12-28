@@ -27,8 +27,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
+
+if os.environ.get("TRELLIS_READ_ONLY") == "1":
+    sys.dont_write_bytecode = True
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
 
 from common.log import Colors, colored
 from common.paths import (
@@ -40,12 +45,12 @@ from common.paths import (
     get_developer,
     get_tasks_dir,
     get_current_task,
+    resolve_task_ref,
     workflow_dir,
 )
 from common.active_task import (
     clear_active_task,
     resolve_active_task,
-    resolve_context_key,
     set_active_task,
 )
 from common.git import current_branch_name
@@ -80,9 +85,26 @@ from common.task_context import (
 # Command: start / finish
 # =============================================================================
 
+def _read_task_record(path: Path | None) -> tuple[dict, dict[str, str] | None]:
+    """Reject unsafe or malformed records before binding or displaying a task."""
+    if path is None:
+        return {}, {"reason": "invalid_ref", "message": "Invalid task reference."}
+    if path.is_symlink():
+        return {}, {"file": str(path), "reason": "symlink", "message": "Refusing linked task.json."}
+    data, reason = read_json_checked(path)
+    if data is None:
+        problem, hint = describe_json_read_failure(path, reason)
+        return {}, {"file": str(path), "reason": reason or "invalid", "message": f"{problem}. {hint}"}
+    status = data.get("status")
+    if not isinstance(status, str) or not status.strip():
+        return {}, {"file": str(path), "reason": "invalid_status", "message": "Missing or invalid task.json status."}
+    return data, None
+
+
 def _record_start_state(
     task_json_path: Path,
     repo_root: Path,
+    data: dict,
     label: str = "",
 ) -> None:
     """Move a freshly started task to in_progress and record its branch.
@@ -92,21 +114,8 @@ def _record_start_state(
     keeps `branch` trustworthy at archive time — a task whose branch is only
     ever set by hand tends to reach archive with `branch: null`.
 
-    Tolerant on purpose — a broken task.json does not fail `start`, because the
-    session pointer is the point of the command. But the read overwrites the
-    file it just read, so no failure may be silent: without a message the
-    absent status line looks like the task simply was not in planning.
+    The caller validates the record before changing the session pointer.
     """
-    data, reason = read_json_checked(task_json_path)
-    if data is None:
-        problem, hint = describe_json_read_failure(task_json_path, reason)
-        print(
-            colored(f"Warning: {problem}; task.json not updated.", Colors.YELLOW),
-            file=sys.stderr,
-        )
-        print(hint, file=sys.stderr)
-        return
-
     applied: list[str] = []
 
     if data.get("status") == "planning":
@@ -211,35 +220,35 @@ def cmd_start(args: argparse.Namespace) -> int:
 
     task_json_path = full_path / FILE_TASK_JSON
 
-    if not resolve_context_key():
-        # Degraded mode: no session identity available.
-        # Hook didn't inject TRELLIS_CONTEXT_ID (common on Windows + Claude Code,
-        # --continue resume path, fork distribution, hooks disabled, etc.). Skip
-        # per-session pointer write; AI continues based on conversation context.
+    previous = resolve_active_task(repo_root)
+    if not previous.context_key:
         print(colored(
-            "ℹ Session identity not available; active-task pointer not persisted "
-            "this session (degraded mode). AI continues based on conversation context.",
-            Colors.YELLOW,
-        ))
-        print(colored(
-            "Hint: run inside an AI IDE/session that exposes session identity, "
-            "or set TRELLIS_CONTEXT_ID before running task.py start.",
-            Colors.YELLOW,
-        ))
+            "Session identity not available. Run in a bound session or set "
+            "TRELLIS_CONTEXT_ID before running task.py start. Task unchanged.",
+            Colors.RED,
+        ), file=sys.stderr)
+        return 1
 
-        # Still flip task.json status: planning → in_progress so downstream phases proceed.
-        if task_json_path.is_file():
-            _record_start_state(task_json_path, repo_root, " (degraded)")
-            run_task_hooks("after_start", task_json_path, repo_root)
-        return 0
+    data, error = _read_task_record(task_json_path)
+    if error:
+        print(error["message"], file=sys.stderr)
+        return 1
+    if previous.source_type == "task_error" or previous.stale:
+        print("Invalid or stale session pointer. Inspect it before switching tasks.", file=sys.stderr)
+        return 1
+    if previous.task_path:
+        prior = resolve_task_ref(previous.task_path, repo_root)
+        _, error = _read_task_record(prior / FILE_TASK_JSON if prior else None)
+        if error:
+            print(error["message"], file=sys.stderr)
+            return 1
 
     active = set_active_task(task_dir, repo_root)
     if active:
         print(colored(f"✓ Current task set to: {task_dir}", Colors.GREEN))
         print(f"Source: {active.source}")
 
-        if task_json_path.is_file():
-            _record_start_state(task_json_path, repo_root)
+        _record_start_state(task_json_path, repo_root, data)
 
         print()
         print(colored("The current agent can now read task artifacts and applicable specs.", Colors.BLUE))
@@ -261,13 +270,13 @@ def cmd_finish(args: argparse.Namespace) -> int:
         print(colored("No current task set", Colors.YELLOW))
         return 0
 
-    # Resolve task.json path before clearing
-    task_json_path = repo_root / current / FILE_TASK_JSON
+    task_dir = resolve_task_ref(current, repo_root)
+    task_json_path = task_dir / FILE_TASK_JSON if task_dir else None
 
     print(colored(f"✓ Cleared current task (was: {current})", Colors.GREEN))
     print(f"Source: {active.source}")
 
-    if task_json_path.is_file():
+    if task_json_path and not task_json_path.is_symlink() and task_json_path.is_file():
         run_task_hooks("after_finish", task_json_path, repo_root)
     return 0
 
@@ -280,19 +289,11 @@ def cmd_current(args: argparse.Namespace) -> int:
     if getattr(args, "json", False):
         task_obj = None
         read_error = None
+        if active.source_type == "task_error":
+            read_error = {"reason": "invalid_pointer", "message": "Invalid session pointer."}
         if active.task_path:
-            task_json_path = repo_root / active.task_path / FILE_TASK_JSON
-            data, reason = read_json_checked(task_json_path)
-            if data is None:
-                # Without this, a corrupt task.json emits null for every field
-                # — indistinguishable from a task whose fields really are null.
-                problem, hint = describe_json_read_failure(task_json_path, reason)
-                read_error = {
-                    "file": str(task_json_path),
-                    "reason": reason,
-                    "message": f"{problem}. {hint}",
-                }
-                data = {}
+            task_dir = resolve_task_ref(active.task_path, repo_root)
+            data, read_error = _read_task_record(task_dir / FILE_TASK_JSON if task_dir else None)
             task_obj = {
                 "dir": active.task_path,
                 "id": data.get("id") or data.get("name"),
@@ -709,6 +710,8 @@ def main() -> int:
     p_listarch.add_argument("month", nargs="?", help="Month (YYYY-MM)")
 
     args = parser.parse_args()
+    if os.environ.get("TRELLIS_READ_ONLY") == "1" and args.command not in {"current", "list", "list-archive", "list-context"}:
+        parser.error("TRELLIS_READ_ONLY=1 prevents this operation")
 
     if not args.command:
         show_usage()

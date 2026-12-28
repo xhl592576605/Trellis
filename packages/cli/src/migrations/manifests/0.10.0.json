@@ -1,0 +1,8 @@
+{
+  "version": "0.10.0",
+  "description": "Add short Trellis commands and improve workflow, session and upgrade safety",
+  "breaking": false,
+  "recommendMigrate": false,
+  "changelog": "- Use tl-check, tl-start and other tl-* skills and commands on supported platforms. Existing Trellis entries remain available. If a short name is already taken, use the original entry.\n- The native workflow answers questions directly and handles explicitly requested low-risk edits without a task prompt. Managed implementation still requires plan approval. Commits, publishing and other delivery actions require separate authorization.\n- Task lookup works without the .trellis browse link. Starting a task now rejects invalid records or missing session identity before changing the binding.\n- Set TRELLIS_READ_ONLY=1 before starting a protected session to disable supported automatic context writes and memory extraction. The switch does not label stored history permanently.\n- Upgrade both the CLI and project templates with trellis update. Review local conflicts before replacing custom files. For PI-Desktop, install the bundled plugin 0.1.12, grant the requested permissions and fully restart the app.",
+  "migrations": []
+}

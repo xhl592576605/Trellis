@@ -536,10 +536,7 @@ exists under \`${workflowRoot}/tasks/\`. When they want to work on it, they shou
 this task from a session that provides Trellis session identity.
 
 **Your job**: help them populate \`${workflowRoot}/spec/\` with the team's real
-coding conventions. Every future AI session — this project's
-\`trellis-implement\` and \`trellis-check\` sub-agents — auto-loads spec files
-listed in per-task jsonl manifests. Empty spec = sub-agents write generic
-code. Real spec = sub-agents match the team's actual patterns.
+coding conventions. Use the relevant project checklists when implementing and reviewing changes.
 
 Don't dump instructions. Open with a short greeting, figure out if the repo
 has any existing convention docs (CLAUDE.md, .cursorrules, etc.), and drive
@@ -625,8 +622,7 @@ Scan real code to discover patterns. Before writing each spec file:
 ### Step 3: Document reality, not ideals
 
 **Critical**: write what the code *actually does*, not what it should do.
-Sub-agents match the spec, so aspirational patterns that don't exist in the
-codebase will cause sub-agents to write code that looks out of place.
+Use examples from this checkout to make each instruction verifiable.
 
 If the team has known tech debt, document the current state — improvement
 is a separate conversation, not a bootstrap concern.
@@ -635,13 +631,8 @@ is a separate conversation, not a bootstrap concern.
 
 ## Quick explainer of the runtime (share when they ask "why do we need spec at all")
 
-- Every AI coding task spawns two sub-agents: \`trellis-implement\` (writes
-  code) and \`trellis-check\` (verifies quality).
-- Each task has \`implement.jsonl\` / \`check.jsonl\` manifests listing which
-  spec files to load.
-- The platform hook auto-injects those spec files + the task's \`prd.md\`
-  into every sub-agent prompt, so the sub-agent codes/reviews per team
-  conventions without anyone pasting them manually.
+- Use \`tl-before-dev\` to resolve the affected packages and read their guidelines.
+- Verify the affected behavior with \`tl-check\` and report the checks that ran.
 - Source of truth: \`${workflowRoot}/spec/\`. That's why filling it well now pays
   off forever.
 
@@ -814,34 +805,19 @@ code every session.
 
 - **Three phases**: Plan (brainstorm → \`prd.md\`) → Execute (code + check) →
   Finish (capture + wrap). Full reference: \`.trellis/workflow.md\`.
-- **Task lifecycle**: planning → in_progress → done → archive, under
+- **Task lifecycle**: planning → in_progress → completed on archive, under
   \`.trellis/tasks/\`.
-- **Core slash commands**:
-  - \`/trellis:continue\` — resume the current session's active task
-  - \`/trellis:finish-work\` — wrap up a finished task
-  - \`/trellis:start\` — session boot from scratch (not needed here; the
-    SessionStart hook does its job automatically)
+- **Trellis entries**: use \`tl-continue\` to resume verified work, \`tl-start\` to refresh missing context, and \`tl-finish-work\` for authorized wrap-up. Use the host's invocation syntax, for example \`/tl-continue\`.
 
-### 2. Runtime mechanics (explain when they ask "how does it know what to do")
+### 2. Runtime mechanics
 
-- **SessionStart hook** runs \`get_context.py\` and injects identity, git
-  status, session active task, active tasks, and workflow phase into the AI
-  conversation at every session start.
-- **\`<workflow-state>\` tag** is auto-injected with every user message,
-  carrying the current task + phase hint.
-- **\`/trellis:continue\`** loads the Phase Index, reads \`prd.md\` + recent
-  activity, and routes to the right skill (\`trellis-brainstorm\` for planning,
-  \`trellis-implement\` for coding, \`trellis-check\` for verification).
-- **\`trellis-implement\` sub-agent** is spawned when code needs to be written.
-  The platform hook reads \`{TASK_DIR}/implement.jsonl\` and auto-injects those
-  spec files + \`prd.md\` into the sub-agent's prompt so it codes per project
-  conventions.
-- **\`trellis-check\` sub-agent** follows the same pattern with \`check.jsonl\`
-  — reviews changes against specs, auto-fixes issues, runs lint/typecheck.
+- Use the current session and project binding. Load missing context on demand.
+- Investigate and answer questions directly. For managed work, review the plan with \`tl-brainstorm\`, then use \`tl-before-dev\` and \`tl-check\` within the approved scope.
+- Implementation approval does not authorize commits, data operations or pushes.
 
 File layout (mention when they ask "where does what live"):
 - \`.trellis/.runtime/sessions/<session>.json\` — session active-task state, gitignored
-- \`.trellis/tasks/<task>/{implement,check}.jsonl\` — per-task context manifests
+- \`.trellis/tasks/<task>/prd.md\` — requirements and acceptance criteria
 - \`.trellis/spec/\` — project-wide conventions (source of truth)
 - \`.trellis/workspace/${developer}/journal-*.md\` — their session log,
   rotated at ~2000 lines
@@ -870,8 +846,7 @@ File layout (mention when they ask "where does what live"):
 ## Optional: walk through a small task end-to-end
 
 If they want to practice before touching real work, offer to pick a tiny
-P3 task or a typo fix and run the full cycle together: \`/trellis:continue\`
-→ you implement via sub-agents → \`/trellis:finish-work\`.
+P3 task or a typo fix and run the full cycle together: inspect, implement within scope, verify and report.
 
 ---
 

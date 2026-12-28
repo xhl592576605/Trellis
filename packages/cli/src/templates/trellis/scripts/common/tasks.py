@@ -37,7 +37,7 @@ def load_task(task_dir: Path) -> TaskInfo | None:
     cannot vanish from the workflow with no diagnostic anywhere.
     """
     task_json = task_dir / FILE_TASK_JSON
-    if not task_json.is_file():
+    if task_json.is_symlink() or not task_json.is_file():
         return None
 
     data, reason = read_json_checked(task_json)

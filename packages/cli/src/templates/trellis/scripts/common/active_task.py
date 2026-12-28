@@ -454,14 +454,16 @@ def _pending_ticket_matches_args(ticket: dict[str, Any], repo_root: Path) -> boo
 def _ticket_is_fresh(ticket: dict[str, Any], ticket_path: Path, now: float) -> bool:
     expires_at = ticket.get("expires_at_epoch")
     if isinstance(expires_at, (int, float)) and expires_at < now:
-        _remove_file(ticket_path)
+        if os.environ.get("TRELLIS_READ_ONLY") != "1":
+            _remove_file(ticket_path)
         return False
 
     created_at = ticket.get("created_at_epoch")
     if isinstance(created_at, (int, float)):
         if now - created_at <= SHELL_TICKET_TTL_SECONDS:
             return True
-        _remove_file(ticket_path)
+        if os.environ.get("TRELLIS_READ_ONLY") != "1":
+            _remove_file(ticket_path)
         return False
     return True
 
@@ -681,7 +683,7 @@ def resolve_active_task(
 ) -> ActiveTask:
     """Resolve the active task from session runtime state only.
 
-    A stale session task is returned as stale. Missing context identity or a
+    A stale session task is returned as stale.
     Missing or unmatched session identity does not infer ownership from the
     number of session files. Pull-based child-agent callers that cannot inherit
     a parent identity must opt into the compatibility fallback explicitly.
@@ -692,8 +694,16 @@ def resolve_active_task(
         allow_environment_context=allow_environment_context,
     )
     if context_key:
-        context = _read_json(_context_path(repo_root, context_key)) or {}
-        task_ref = _string_value(context.get("current_task"))
+        pointer = _context_path(repo_root, context_key)
+        if pointer.is_symlink():
+            return ActiveTask(None, "task_error", context_key)
+        context = _read_json(pointer)
+        if context is None and pointer.exists():
+            return ActiveTask(None, "task_error", context_key)
+        raw_ref = (context or {}).get("current_task")
+        task_ref = _string_value(raw_ref)
+        if raw_ref is not None and not task_ref:
+            return ActiveTask(None, "task_error", context_key)
         active = _active_from_ref(task_ref, repo_root, "session", context_key)
         if active:
             return active

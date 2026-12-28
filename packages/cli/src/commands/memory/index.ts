@@ -118,6 +118,13 @@ async function distillSession(
     options.report?.({ status: "skipped", reason: "unsupported history" });
     return;
   }
+  if (
+    options.automatic &&
+    warnings.some((warning) => /TRUNCAT|INCOMPLETE|CORRUPT/.test(warning.code))
+  ) {
+    options.report?.({ status: "skipped", reason: "incomplete history" });
+    return;
+  }
   if (options.automatic && session.parent_id) {
     options.report?.({ status: "skipped", reason: "child session" });
     return;
@@ -391,6 +398,7 @@ export function registerMemoryCommand(
     )
     .action(
       async (platform: string, id: string, options: { closed?: boolean }) => {
+        if (process.env.TRELLIS_READ_ONLY === "1") return;
         await distillSession(store(), id, {
           platform,
           automatic: true,
@@ -405,6 +413,7 @@ export function registerMemoryCommand(
       const report = (result: Record<string, unknown>): void =>
         console.log(JSON.stringify({ result }));
       if (
+        process.env.TRELLIS_READ_ONLY === "1" ||
         process.env.TRELLIS_HOOKS === "0" ||
         process.env.TRELLIS_DISABLE_HOOKS === "1"
       ) {
@@ -514,6 +523,7 @@ export function registerMemoryCommand(
         id: string,
         options: { activeModel?: string; closed?: boolean },
       ) => {
+        if (process.env.TRELLIS_READ_ONLY === "1") return;
         await distillSession(store(), id, {
           platform: "pi",
           automatic: true,

@@ -79,6 +79,7 @@ import {
 import {
   replacePythonCommandLiterals,
   resolveSkills,
+  renderTemplateMap,
   resolveSkillsNeutral,
   resolveAllAsSkillsNeutral,
   resolveBundledSkills,
@@ -468,7 +469,7 @@ describe("update() integration", () => {
     // both real writers (Codex, Pi) produce it — mirrors what update()'s
     // collectTemplateFiles() would assemble for this project.
     const codexCtx = AI_TOOLS.codex.templateContext;
-    const currentTemplates = new Map<string, string>([
+    const currentTemplates = renderTemplateMap(new Map<string, string>([
       ...collectSkillTemplates(
         ".agents/skills",
         resolveAllAsSkillsNeutral(codexCtx),
@@ -479,7 +480,7 @@ describe("update() integration", () => {
         resolveSkillsNeutral(piCtx),
         resolveBundledSkills(piCtx),
       ),
-    ]);
+    ]), tmpDir);
 
     const migrationItem = {
       type: "rename-dir" as const,
@@ -487,6 +488,23 @@ describe("update() integration", () => {
       to: ".agents/skills",
     };
     const finalHashes = readHashesV2(hashFilePath());
+    const source = ".pi/skills/trellis-update-spec/SKILL.md";
+    writeProjectFile(source, "user customization");
+    const protectedFiles = classifyMigrations([migrationItem], tmpDir, finalHashes, currentTemplates);
+    expect(protectedFiles.conflict).toEqual([migrationItem]);
+    await executeMigrations(protectedFiles, tmpDir, { force: true }, currentTemplates);
+    expect(readProjectFile(source)).toBe("user customization");
+    expect(readProjectFile(".agents/skills/trellis-update-spec/SKILL.md")).toBe(neutralContent);
+    writeProjectFile(source, legacyContent ?? "");
+    if (process.platform !== "win32") {
+      const linked = projectFile(".pi/skills/personal");
+      fs.symlinkSync("missing", linked);
+      const protectedLink = classifyMigrations([migrationItem], tmpDir, finalHashes, currentTemplates);
+      expect(protectedLink.conflict).toEqual([migrationItem]);
+      await executeMigrations(protectedLink, tmpDir, { force: true }, currentTemplates);
+      expect(fs.readlinkSync(linked)).toBe("missing");
+      fs.unlinkSync(linked);
+    }
     const classified = classifyMigrations(
       [migrationItem],
       tmpDir,
@@ -775,14 +793,15 @@ describe("update() integration", () => {
     expect(inquirer.prompt).not.toHaveBeenCalled();
   });
 
-  it("#6 skipAll preserves user-modified files", async () => {
+  it("#6 skipAll preserves user-modified files without redundant backups", async () => {
     await setupProject();
 
     const targetFull = path.join(tmpDir, MANAGED_FILE);
     fs.writeFileSync(targetFull, "user customized content");
 
     await update({ skipAll: true });
-
+    await update({ skipAll: true });
+    expect(fs.readdirSync(path.join(tmpDir, ".trellis")).filter((entry) => entry.startsWith(".backup-"))).toEqual([]);
     expect(fs.readFileSync(targetFull, "utf-8")).toBe(
       "user customized content",
     );
@@ -1658,8 +1677,8 @@ describe("update() integration", () => {
     expect(updated).toContain(
       "The current agent performs research, implementation, and verification directly.",
     );
-    expect(updated).toContain("trellis-before-dev");
-    expect(updated).toContain("trellis-check");
+    expect(updated).toContain("tl-before-dev");
+    expect(updated).toContain("tl-check");
     expect(updated).not.toContain("[Codex]");
     expect(updated).not.toContain("[Kilo, Antigravity, Windsurf]");
     expect(updated).not.toContain("legacy body");

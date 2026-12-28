@@ -769,13 +769,13 @@ describe("opencode TrellisContext single-session fallback", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("returns the only session file when exactly one exists", () => {
+  it("never borrows the only session file for a different key", () => {
     writeSessionFile(dir, "opencode_sole", ".trellis/tasks/demo-task");
     const ctx = new TrellisContext(dir);
     const active = ctx.getActiveTask({ sessionID: "missing-key" });
 
-    expect(active.taskPath).toBe(".trellis/tasks/demo-task");
-    expect(active.source).toBe("session-fallback:opencode_sole");
+    expect(active.taskPath).toBeNull();
+    expect(active.source).toBe("none");
     expect(active.stale).toBe(false);
   });
 

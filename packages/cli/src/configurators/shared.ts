@@ -150,10 +150,13 @@ export function resolvePlaceholders(
   if (!context) return result;
 
   // Simple substitutions
-  result = result.replace(
-    RE_CMD_REF,
-    (_match, name: string) => `${context.cmdRefPrefix}${name}`,
-  );
+  result = result.replace(RE_CMD_REF, (_match, name: string) => {
+    const syntax = context.cmdRefPrefix.replace(
+      /(?:desktop-)?trellis[:-]$/,
+      "",
+    );
+    return syntax + "tl-" + name;
+  });
   result = result.replace(RE_EXECUTOR_AI, context.executorAI);
   result = result.replace(RE_USER_ACTION_LABEL, context.userActionLabel);
   result = result.replace(RE_CLI_FLAG, context.cliFlag);
@@ -213,10 +216,15 @@ export function resolvePlaceholdersNeutral(
 
   if (!context) return result;
 
+  // Shared .agents skills may run under a different host than their installer.
+  result = result.replace(
+    /(--mode phase --step \S+) --platform {{CLI_FLAG}}/g,
+    "$1",
+  );
   // Neutral form for the only collision-causing placeholder
   result = result.replace(
     RE_CMD_REF,
-    (_match, name: string) => `\`${name}\` (Trellis command)`,
+    (_match, name: string) => `\`tl-${name}\` (Trellis command)`,
   );
   result = result.replace(RE_EXECUTOR_AI, context.executorAI);
   result = result.replace(RE_USER_ACTION_LABEL, context.userActionLabel);
@@ -254,11 +262,11 @@ const SKILL_DESCRIPTIONS: Record<string, string> = {
   continue:
     "Resume work on the current task. Loads the workflow Phase Index, figures out which phase/step to pick up at, then pulls the step-level detail via get_context.py --mode phase. Use when coming back to an in-progress task and you need to know what to do next.",
   "finish-work":
-    "Wrap up the current session: verify quality gate passed, remind user to commit, archive completed tasks, and record session progress to the developer journal. Use when done coding and ready to end the session.",
+    "Wrap up the current session: verify quality and authorization before archiving and recording a journal. Use when done coding and ready to end the session.",
   "before-dev":
     "Discovers and injects project-specific coding guidelines from .trellis/spec/ before implementation begins. Reads spec indexes, pre-development checklists, and shared thinking guides for the target package. Use when starting a new coding task, before writing any code, switching to a different package, or needing to refresh project conventions and standards.",
   brainstorm:
-    "Guides collaborative requirements discovery before implementation. Creates task directory, seeds PRD, asks high-value questions one at a time, researches technical choices, and converges on MVP scope. Use when requirements are unclear, there are multiple valid approaches, or the user describes a new feature or complex task.",
+    "Guides collaborative requirements discovery before implementation. Creates task directory, seeds PRD, groups independent decisions, researches technical choices, and converges on MVP scope. Use when requirements are unclear, there are multiple valid approaches, or the user describes a new feature or complex task.",
   check:
     "Comprehensive quality verification: spec compliance, lint, type-check, tests, cross-layer data flow, code reuse, and consistency checks. Use when code is written and needs quality verification, before committing changes, or to catch context drift during long sessions.",
   "break-loop":
@@ -276,7 +284,7 @@ export function wrapWithSkillFrontmatter(
   content: string,
 ): string {
   // Look up description by base name (without trellis- prefix)
-  const baseName = name.replace(/^trellis-/, "");
+  const baseName = name.replace(/^(?:trellis|tl)-/, "");
   const description = SKILL_DESCRIPTIONS[baseName];
   if (!description) {
     throw new Error(
@@ -294,7 +302,7 @@ const COMMAND_DESCRIPTIONS: Record<string, string> = {
   start: "Initialize a Trellis development session.",
   continue: "Resume work on the current task at the correct phase.",
   "finish-work":
-    "Wrap up the current session: quality gate, commit reminder, archive, journal.",
+    "Wrap up the current session: quality gate, authorized archive and journal.",
 };
 
 /** Wrap resolved command content with YAML frontmatter (name + description). */
@@ -302,7 +310,7 @@ export function wrapWithCommandFrontmatter(
   name: string,
   content: string,
 ): string {
-  const baseName = name.replace(/^trellis-/, "");
+  const baseName = name.replace(/^(?:trellis|tl)-/, "");
   const description = COMMAND_DESCRIPTIONS[baseName];
   if (!description) {
     throw new Error(
@@ -333,7 +341,7 @@ const COMMAND_ARGUMENT_HINTS: Record<string, string> = {
  * because OMP's frontmatter replaces its role.
  */
 export function wrapWithOmpFrontmatter(name: string, content: string): string {
-  const baseName = name.replace(/^trellis-/, "");
+  const baseName = name.replace(/^(?:trellis|tl)-/, "");
   const description = COMMAND_DESCRIPTIONS[baseName];
   if (!description) {
     throw new Error(
@@ -358,7 +366,9 @@ export function wrapWithOmpFrontmatter(name: string, content: string): string {
 // Shared configurator helpers
 // ---------------------------------------------------------------------------
 
+import fs from "node:fs";
 import path from "node:path";
+import { computeHash, loadHashes } from "../utils/template-hash.js";
 import { pathToFileURL } from "node:url";
 import {
   renderWorkflowPaths,
@@ -553,6 +563,111 @@ export function collectSkillTemplates(
 // silently stops managing a file (manifests/0.5.7.json).
 // ---------------------------------------------------------------------------
 
+// Keep resource paths and customizations anchored at the original skill.
+// Command hosts consume the rendered native format (including argument tokens).
+function addShortEntries(files: Map<string, string>, cwd: string): void {
+  let hashes: ReturnType<typeof loadHashes> | undefined;
+  const occupied = new Map<string, string>();
+  function add(alias: string, content: string, original: string): void {
+    const target = path.join(cwd, alias);
+    let dir = cwd;
+    const blocked = alias
+      .split("/")
+      .slice(0, -1)
+      .some((part) => {
+        dir = path.join(dir, part);
+        const info = fs.lstatSync(dir, { throwIfNoEntry: false });
+        return info && !info.isDirectory();
+      });
+    const stat = blocked
+      ? undefined
+      : fs.lstatSync(target, { throwIfNoEntry: false });
+    if (
+      blocked ||
+      stat ||
+      (alias.endsWith("/SKILL.md") && fs.existsSync(dir))
+    ) {
+      const existing = stat?.isFile()
+        ? fs.readFileSync(target, "utf8")
+        : undefined;
+      if (
+        existing === undefined ||
+        (existing !== content &&
+          (hashes ??= loadHashes(cwd))[alias] !== computeHash(existing))
+      ) {
+        const skill = alias.endsWith("/SKILL.md");
+        const name = skill
+          ? path.basename(path.dirname(alias))
+          : path.basename(alias).split(".")[0];
+        const legacy = skill
+          ? path.basename(path.dirname(original))
+          : original
+              .slice(path.dirname(alias).length + 1)
+              .split(".")[0]
+              .replace("/", ":");
+        occupied.set(name, legacy);
+        console.warn(
+          "Trellis preserved occupied entry " +
+            alias +
+            ". Use " +
+            original +
+            ".",
+        );
+        return;
+      }
+    }
+    files.set(alias, content);
+  }
+  for (const [file, content] of [...files]) {
+    const skill = file.match(/^(.*\/skills\/)trellis-([\w-]+)\/SKILL\.md$/);
+    if (skill) {
+      const name = "tl-" + skill[2];
+      const header = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1];
+      if (!header) throw new Error("Missing skill metadata in " + file);
+      const metadata = header.replace(/^name:.*$/m, "name: " + name);
+      add(
+        skill[1] + name + "/SKILL.md",
+        "---\n" +
+          metadata +
+          "\n---\n\n<!-- trellis:short-alias -->\n" +
+          "Read ../trellis-" +
+          skill[2] +
+          "/SKILL.md relative to this skill directory. " +
+          "Follow that file once with the original request and arguments. Resolve its references from its own directory. " +
+          "If unavailable, report the missing file and stop.\n",
+        file,
+      );
+      continue;
+    }
+    const cmd = file.match(
+      /^(.*\/(?:commands|workflows|prompts)\/)(?:trellis[/-])?([\w-]+)(\.(?:prompt\.md|md|json|toml))$/,
+    );
+    if (!cmd || cmd[2].startsWith("tl-")) continue;
+    const name = "tl-" + cmd[2];
+    const alias = cmd[1] + name + cmd[3];
+    const body = content.replace(
+      /^(---\r?\n(?:[^\n]*\n)*?name:)[^\n]*/,
+      "$1 " + name,
+    );
+    add(alias, body, file);
+  }
+  // Keep routing instructions away from user-owned IDs. Leave file paths,
+  // metadata and the contents of the user's own files alone.
+  if (occupied.size) {
+    for (const [file, body] of files) {
+      if (!/\/(skills|commands|prompts|workflows)\//.test(file)) continue;
+      files.set(
+        file,
+        body.replace(
+          /([`/$])(tl-[\w-]+)(?=[`\s.,)]|$)/g,
+          (match, prefix: string, name: string) =>
+            occupied.has(name) ? prefix + occupied.get(name) : match,
+        ),
+      );
+    }
+  }
+}
+
 /** Apply the python3 → python rewrite to every entry of a template map. */
 export function renderTemplateMap(
   files: Map<string, string>,
@@ -601,6 +716,7 @@ export function renderTemplateMap(
     }
     rendered.set(relPath, text);
   }
+  addShortEntries(rendered, cwd);
   return rendered;
 }
 

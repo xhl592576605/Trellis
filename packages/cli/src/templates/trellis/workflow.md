@@ -6,9 +6,9 @@
 
 1. **Plan before code** — figure out what to do before you start
 2. **Specs injected, not remembered** — guidelines are injected via hook/skill, not recalled from memory
-3. **Persist everything** — research, decisions, and lessons all go to files; conversations get compacted, files don't
+3. **Respect scope** — persist only authorized artifacts and preserve user changes.
 4. **Incremental development** — one task at a time
-5. **Capture learnings** — after each task, review and write new knowledge back to spec
+5. **Capture learnings** — review durable findings and document them when authorized.
 
 ---
 
@@ -70,7 +70,7 @@ python3 ./.trellis/scripts/task.py create-pr [name] [--dry-run]
 
 ### Project Ledger
 
-Open `trellis-ledger` when the user asks to work with project bugs or requirements in the ledger. If they choose entries for a new task, enter Phase 1 with the selected scope. For an existing task, update its planning documents and review any change to approved scope. At wrap-up, the same skill can archive the entries the user selects, even after the task is archived. Task activation and archival preserve ledger states.
+Open `tl-ledger` when the user asks to work with project bugs or requirements in the ledger. If they choose entries for a new task, enter Phase 1 with the selected scope. For an existing task, update its planning documents and review any change to approved scope. At wrap-up, the same skill can archive the entries the user selects, even after the task is archived. Task activation and archival preserve ledger states.
 
 ### Workspace System
 
@@ -140,18 +140,24 @@ python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>  # detailed 
 ## Phase Index
 
 ```
-Phase 1: Plan    → classify, get task-creation consent, then write planning artifacts
-Phase 2: Execute → implement only after task status is in_progress
-Phase 3: Finish  → verify, update spec, commit, and wrap up
+Phase 1: Plan    → classify, investigate, and review managed work
+Phase 2: Execute → implement approved managed work after activation
+Phase 3: Finish  → verify, assess documentation and delivery permissions
 ```
 
 ### Request Triage
 
-- A request to manage the project ledger goes directly to `trellis-ledger`, with or without an active task. Enter task planning when the user chooses a task destination.
+Use `tl-` entries for Trellis. If an ID is occupied or unavailable, use its verified legacy Trellis entry for this host. Never invoke an unrelated command or skill by matching its name alone.
 
-- Simple conversation or small task: ask only whether this turn should create a Trellis task. If the user says no, skip Trellis for this session.
-- Complex task: ask whether you may create a Trellis task and enter planning. If the user says no, do not do broad inline implementation; explain, clarify scope, or suggest a smaller split.
-- User approval to create a task is not approval to start implementation. Planning still happens first.
+Honor the user's current scope and explicit limits throughout the turn, including during an active task. A read-only request permits inspection and reporting only. A planning-only request permits only the requested planning artifacts and necessary task bookkeeping.
+
+Investigate available evidence before asking the user. Answer questions and perform read-only reviews directly. For an explicitly requested, local, reversible, low-risk change with clear acceptance criteria and no unresolved product decision, implement and verify it directly unless the user requested a managed task.
+
+Use a managed task for complex implementation or when the user requests one. Obtain consent before creating it. An explicit request to create it already supplies that consent. If consent is declined, continue authorized investigation and offer a safe smaller scope. Never split a risky change to bypass approval.
+
+For a managed task, obtain explicit approval of the latest plan before starting implementation. Reuse approval for unchanged scope. Ask only for missing decisions or material changes. A task pointer, a status, a memory, and a model name confer no permissions.
+
+Use capabilities actually available in this session. Check prerequisites before relying on a tool, identity, permission or prior result. If a capability is missing, use a safe equivalent or complete independent work and report the specific limitation. Never infer permission or capability from a model name.
 
 ### Planning Artifacts
 
@@ -171,41 +177,35 @@ Create new children with `task.py create "<title>" --slug <name> --parent <paren
 <!-- Per-turn breadcrumb: shown when there is no active task (before Phase 1) -->
 
 [workflow-state:no_task]
-For an explicit ledger request, open `trellis-ledger`. Browsing and managing entries can proceed without creating a task.
-For other requests, first classify the current turn and ask for task-creation consent before creating any Trellis task.
-Simple conversation / small task: ask only whether this turn should create a Trellis task. If the user says no, skip Trellis for this session.
-Complex task: ask the user if you can create a Trellis task and enter the planning phase. If the user says no, explain, clarify scope, or suggest a smaller split.
+For a ledger request, use tl-ledger within the requested scope. Investigate and answer directly. Complete clearly authorized low-risk changes under Request Triage. Create a managed task only when requested or approved. For complex implementation with no prior decision about task creation, investigate first and ask once for the missing authorization. Respect a refusal without asking again.
 [/workflow-state:no_task]
 
 <!-- Per-turn breadcrumb: shown when the active task record cannot be read. -->
 
 [workflow-state:task_error]
-The active task record could not be read. Do not create or activate another task.
-Inspect the task directory named above and repair its task.json. It must be a valid JSON object with a non-empty status.
-Preserve existing task fields and artifacts. If the correct status cannot be determined safely, ask the user before reconstructing the record.
+The active task record is missing, unreadable or invalid. Preserve the pointer and existing artifacts. Diagnose the problem without modifying them. Do not create, switch, start or repair a task without explicit recovery instructions and trustworthy evidence.
+A valid task.json must be a valid JSON object with a non-empty status.
 [/workflow-state:task_error]
 
 ### Phase 1: Plan
-- 1.0 Create task `[required · once]` (only after task-creation consent)
-- 1.1 Requirement exploration `[required · repeatable]` (`prd.md`; complex tasks also need `design.md` + `implement.md`)
-- 1.2 Research `[optional · repeatable]`
-- 1.3 Prepare context `[required · once]` — the current agent reads task artifacts and identifies applicable specs/research
-- 1.4 Activate task `[required · once]` (review gate, then `task.py start`; status → in_progress)
-- 1.5 Completion criteria
+- 1.0 Create or reuse the authorized task `[required · once]`
+- 1.1 Resolve material requirements and record acceptance criteria `[required · repeatable]`
+- 1.2 Investigate as needed, including before task creation `[optional · repeatable]`
+- 1.3 Review current artifacts, applicable specs and evidence `[required · once]`
+- 1.4 Verify explicit approval of the latest plan before task.py start `[required · once]`
+- 1.5 Confirm scope, acceptance criteria and active task identity
 
 <!-- Per-turn breadcrumb: shown throughout Phase 1 (status='planning') -->
 
 [workflow-state:planning]
-Load `trellis-brainstorm`; stay in planning.
-Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
-Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
-Prepare context in the current session: read task artifacts and identify applicable spec/research before start.
+Stay in planning for this task. Use tl-brainstorm to resolve material decisions. Prepare prd.md and, for complex work, design.md and implement.md. Read the relevant artifacts, research and specs. Present the current plan for review. Run task.py start only after the user explicitly approves implementation of that plan. Stop after the requested documents when the user asked for planning only.
+Multi-deliverable scope: consider a parent task plus independently verifiable child tasks. Record dependencies explicitly, not implied by tree position.
 [/workflow-state:planning]
 
 ### Phase 2: Execute
-- 2.1 Implement `[required · repeatable]`
-- 2.2 Quality check `[required · repeatable]`
-- 2.3 Rollback `[on demand]`
+- 2.1 Implement within the approved scope `[required · repeatable]`
+- 2.2 Verify affected behavior and complete final scope checks `[required · repeatable]`
+- 2.3 Recover safely or revisit a decision when evidence changes `[on demand]`
 
 <!-- Per-turn breadcrumb: shown while status='in_progress'.
      Scope: all of Phase 2 + Phase 3.2-3.4 (status stays 'in_progress' from
@@ -214,16 +214,14 @@ Prepare context in the current session: read task artifacts and identify applica
      commit, including Phase 3.3 spec update and Phase 3.4 commit. -->
 
 [workflow-state:in_progress]
-The current agent performs research, implementation, and verification directly.
-Flow: `trellis-before-dev` -> edit -> `trellis-check` -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
-Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
+The current agent performs research, implementation, and verification directly. For work within the approved scope, use tl-before-dev, implement and verify with tl-check. Reassess material scope changes before proceeding. Review reusable knowledge at 3.3 and commit authorization at 3.4 before any requested finish-work. Respect read-only and planning-only requests even while this task is active.
 [/workflow-state:in_progress]
 
 ### Phase 3: Finish
-- 3.2 Debug retrospective `[on demand]`
-- 3.3 Spec update `[required · once]`
-- 3.4 Commit changes `[required · once]`
-- 3.5 Wrap-up reminder
+- 3.2 Investigate recurring failures `[on demand]`
+- 3.3 Assess whether durable guidance changed `[required · once]`
+- 3.4 Check delivery and commit authorization before any commit `[required · once]`
+- 3.5 Report verified results and pending steps. Run authorized wrap-up only.
 
 > Note: step 3.1 was folded into 2.2 (last-iteration full-scope check) and 3.4 (commit preamble). Numbering kept stable to avoid breaking external references.
 
@@ -236,30 +234,28 @@ Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, p
      channel as the live blocks. -->
 
 [workflow-state:completed]
-Code committed. Run `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
+Verify the recorded outcome and outstanding work before any requested wrap-up. This status alone does not establish that code was committed or authorize another commit.
 [/workflow-state:completed]
 
 ### Rules
 
-1. Identify which Phase you're in, then continue from the next step there
-2. Run steps in order inside each Phase; `[required]` steps can't be skipped
-3. Phases can roll back (e.g., Execute reveals a prd defect → return to Plan to fix, then re-enter Execute)
-4. Steps tagged `[once]` are skipped if the output already exists; don't re-run
-5. Artifact presence informs the next step; missing `design.md` / `implement.md` is valid for lightweight tasks and incomplete planning for complex tasks.
+Required gates apply to managed work. Reuse current artifacts and verified evidence only while their inputs remain valid. Revisit affected decisions when scope changes.
+
+Choose the order of independent research and implementation steps. Preserve dependencies, scope, safety checks and final verification. If a material assumption changes, pause the affected work, explain the impact and revisit the decision. Continue independent work within existing authorization.
 
 ### Active Task Routing
 
 When a user request matches one of these intents inside an active task, route first, then load the detailed phase step if needed.
 
-- Planning or unclear requirements -> `trellis-brainstorm`.
-- Before editing -> `trellis-before-dev`; after editing -> `trellis-check`.
-- Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
+- Planning or unclear requirements -> `tl-brainstorm`.
+- Before editing -> `tl-before-dev`; after editing -> `tl-check`.
+- Repeated debugging -> `tl-break-loop`; spec updates -> `tl-update-spec`.
 
 ### Guardrails
 
 - Task creation approval is not implementation approval; implementation waits for `task.py start` after artifact review.
-- PRD-only is valid for lightweight tasks; complex tasks need `design.md` + `implement.md`.
-- Planning must be persisted to task artifacts; checks must run before reporting completion.
+- Persist approved planning artifacts. Verify before reporting completion.
+- Treat code commits, Wiki writes, archive, journal and push as separate effects. Honor manual delivery and do not ask again.
 
 ### Loading Step Detail
 
@@ -281,7 +277,7 @@ Goal: classify the request, get task-creation consent when a task is needed, and
 Create the task directory only after task-creation consent. The command sets status to `planning`, writes `task.json`, creates a default `prd.md`, and auto-targets the new task when session identity is available:
 
 ```bash
-python3 ./.trellis/scripts/task.py create "<task title>" --slug <name>
+python3 ./.trellis/scripts/task.py create "<task title>" --description "<outcome>" --slug <name>
 ```
 
 `--slug` is the human-readable name only. Do **not** include the `MM-DD-` date prefix; `task.py create` adds that prefix automatically.
@@ -296,16 +292,15 @@ Skip when `python3 ./.trellis/scripts/task.py current --source` already points t
 
 #### 1.1 Requirement exploration `[required · repeatable]`
 
-Load the `trellis-brainstorm` skill and explore requirements interactively with the user per the skill's guidance.
+Use `tl-brainstorm` for managed planning.
 
-The brainstorm skill will guide you to:
-- Ask one question at a time
-- Prefer researching over asking the user
-- Prefer offering options over open-ended questions
-- Update `prd.md` immediately after each user answer
-- Split large scopes into a parent task plus child tasks when the deliverables can be verified independently
-- Keep `prd.md` focused on requirements and acceptance criteria
-- For complex tasks, produce `design.md` and `implement.md` before implementation starts
+Research may precede task creation. Persist findings only within an authorized task or another explicitly requested destination. Keep requirements and acceptance criteria in prd.md, technical contracts and trade-offs in design.md, and ordered checks and rollback points in implement.md. Independent deliverables may use child tasks. Record dependencies explicitly. Start only the task that owns the approved work.
+
+Resolve factual questions from the repository, tests, configuration, available research and current instructions. Ask the user only about a material decision they own. Group independent decisions when useful. Ask a dependent question after its prerequisite is resolved. Explain the consequence and the recommended option. A recommendation is not consent.
+
+Keep the planning artifacts accurate as decisions change. Preserve evidence, requirements, constraints and acceptance mappings. Consolidate when needed. Do not manufacture questions, mandatory rewrites or extra turns.
+
+Present the goal, scope, exclusions, acceptance criteria, key decisions, risks and artifact status together. Consent to create a task or write documents does not approve implementation. Wait for explicit approval of the latest presented plan. If that approval already exists and still applies, proceed without asking again. A material change requires approval of the changed scope.
 
 When considering a parent/child split:
 - Use a parent task when one request contains several independently verifiable deliverables.
@@ -320,7 +315,7 @@ Return to this step whenever requirements change and revise the relevant artifac
 
 Research can happen at any time during requirement exploration. It isn't limited to local code — you can use any available tool (MCP servers, skills, web search, etc.) to look up external information, including third-party library docs, industry practices, API references, etc.
 
-The current agent researches directly and writes findings into `{TASK_DIR}/research/`.
+Investigate directly. Write findings into `{TASK_DIR}/research/` only when persistent research is authorized.
 
 **Research artifact conventions**:
 - One file per research topic (e.g. `research/auth-library-comparison.md`)
@@ -338,13 +333,13 @@ The current agent prepares its own execution context:
 1. Read `prd.md`, then `design.md` if present, then `implement.md` if present.
 2. Run `python3 ./.trellis/scripts/get_context.py --mode packages`.
 3. Identify applicable spec indexes and research materials; record essential references in the task artifacts.
-4. Before implementation, load `trellis-before-dev` and read the relevant guidelines directly.
+4. Before implementation, load `tl-before-dev` and read the relevant guidelines directly.
 
 After resuming or compacting a session, reload these materials as needed.
 
 #### 1.4 Activate task `[required · once]`
 
-After artifact review, flip the task status to `in_progress`:
+Verify approval of the current plan and the binding for this session. Reuse existing approval for unchanged scope. Without it, stay in planning.
 
 For lightweight tasks, `prd.md` can be enough. For complex tasks, `prd.md`, `design.md`, and `implement.md` must exist and be reviewed before start.
 
@@ -352,7 +347,7 @@ For lightweight tasks, `prd.md` can be enough. For complex tasks, `prd.md`, `des
 python3 ./.trellis/scripts/task.py start <task-dir>
 ```
 
-After this command succeeds, the breadcrumb auto-switches to `[workflow-state:in_progress]`, and the rest of Phase 2 / 3 follows.
+Confirm the returned session identity, task and `in_progress` state before implementation.
 
 If `task.py start` errors with a session-identity message (no context key from hook input, `TRELLIS_CONTEXT_ID`, or platform-native session env), follow the hint in the error to set up session identity, then retry.
 
@@ -375,7 +370,7 @@ Goal: turn reviewed planning artifacts into code that passes quality checks.
 
 #### 2.1 Implement `[required · repeatable]`
 
-1. Load the `trellis-before-dev` skill to read project guidelines
+1. Load the `tl-before-dev` skill to read project guidelines
 2. Read `{TASK_DIR}/prd.md`, then `design.md` if present, then `implement.md` if present
 3. Consult materials under `{TASK_DIR}/research/`
 4. Implement the code per reviewed artifacts
@@ -383,19 +378,23 @@ Goal: turn reviewed planning artifacts into code that passes quality checks.
 
 #### 2.2 Quality check `[required · repeatable]`
 
-Load the `trellis-check` skill and verify the code per its guidance:
+Load the `tl-check` skill and verify the code per its guidance:
 - Spec compliance
 - lint / type-check / tests
 - Cross-layer consistency (when changes span layers)
 
-If issues are found → fix → re-check, until green.
+Resolve the active project and affected packages. For managed work, review the current task artifacts. Read the applicable spec checklists and the guidance they reference. Reuse context only while it remains current. State the change boundary for non-trivial work.
+
+Verify the smallest relevant behavior during iteration. Before delivery, cover the full affected scope, including cross-package contracts. Reuse a passing result only for unchanged inputs, dependencies, configuration and scope. Run required project gates regardless of earlier checks when the project requires a fresh run.
+
+Report what passed, failed or was not run. Fix in-scope regressions and recheck. Explain unrelated failures separately. Never claim success for a skipped or failing check.
 
 **Final pass (before Phase 3.4 commit)**: the last 2.2 of a task must run full-scope, not just on the latest implement chunk. List all affected packages with `python3 ./.trellis/scripts/get_context.py --mode packages`, then load each package's spec index Quality Check section. This catches cross-layer / multi-package issues a mid-iteration local 2.2 cannot.
 
 #### 2.3 Rollback `[on demand]`
 
 - `check` reveals a prd defect → return to Phase 1, fix `prd.md`, then redo 2.1
-- Implementation went wrong → revert code, redo 2.1
+- Implementation went wrong → isolate the failing change and correct only your own work. Preserve other edits.
 - Need more research → research (same as Phase 1.2), write findings into `research/`
 
 ---
@@ -406,7 +405,7 @@ Goal: ensure code quality, capture lessons, record the work.
 
 #### 3.2 Debug retrospective `[on demand]`
 
-If this task involved repeated debugging (the same issue was fixed multiple times), load the `trellis-break-loop` skill to:
+If this task involved repeated debugging (the same issue was fixed multiple times), load the `tl-break-loop` skill to:
 - Classify the root cause
 - Explain why earlier fixes failed
 - Propose prevention
@@ -415,68 +414,19 @@ The goal is to capture debugging lessons so the same class of issue doesn't recu
 
 #### 3.3 Spec update `[required · once]`
 
-Load the `trellis-update-spec` skill and review whether this task produced new knowledge worth recording:
-- Newly discovered patterns or conventions
-- Pitfalls you hit
-- New technical decisions
-
-Update the docs under `.trellis/spec/` accordingly. Even if the conclusion is "nothing to update", walk through the judgment.
+For recurring failures or uncertain causes, separate observation, hypothesis and verification. Review whether a durable project contract, decision or non-obvious pitfall changed. Update only the relevant authorized documentation when the evidence supports it. If documentation writes are outside scope, report the finding without writing. A review may conclude that no update is needed.
 
 #### 3.4 Commit changes `[required · once]`
 
-**Spec-sync preamble**: before drafting commits, ask: did this task fix a bug or surface non-obvious knowledge that should land in `.trellis/spec/` so future-you (or future-AI) doesn't repeat the mistake? If yes, return to Phase 3.3 first — spec writes belong in the same task's commit batch, not as a forgotten follow-up.
+Check the current task's changes and the user's authorization before committing. Commit only explicitly authorized paths and work. An implementation request alone does not authorize a code commit or push. If the user wants to commit manually, leave their changes intact and do not ask again.
 
-The AI drives a batched commit of this task's code changes so `/finish-work` can run cleanly afterwards. Goal: produce work commits FIRST, then bookkeeping (archive + journal) commits land after — never interleaved.
+Treat code commits, Wiki changes, archive and journal operations, and pushes as separate effects. Respect the applicable configuration and explicit limits. Do not force automatic commits past a user opt-out. If required work remains uncommitted or a required data operation failed, report the exact pending step and preserve recovery state. Never claim that wrap-up succeeded until the required operations are verified.
 
-**Step-by-step**:
-
-1. **Inspect dirty state**:
-   ```bash
-   git status --porcelain
-   ```
-   Snapshot every dirty path. If the working tree is clean, skip to 3.5.
-
-2. **Learn commit style** from recent history (so drafted messages blend in):
-   ```bash
-   git log --oneline -5
-   ```
-   Note the prefix convention (`feat:` / `fix:` / `chore:` / `docs:` ...), language (中文/English), and length style.
-
-3. **Classify dirty files into two groups**:
-   - **AI-edited this session** — files you wrote/edited via Edit/Write/Bash tool calls in this session. You know what changed and why.
-   - **Unrecognized** — dirty files you did NOT touch this session (could be the user's manual edits, leftover WIP from a previous session, or unrelated work). Do NOT silently include these.
-
-4. **Draft a commit plan**. Group AI-edited files into logical commits (1 commit per coherent change unit, not 1 commit per file). Each entry: `<commit message>` + file list. List unrecognized files separately at the bottom.
-
-5. **Present the plan once, ask for one-shot confirmation**. Format:
-   ```
-   Proposed commits (in order):
-     1. <message>
-        - <file>
-        - <file>
-     2. <message>
-        - <file>
-
-   Unrecognized dirty files (NOT in any commit — confirm include/exclude):
-     - <file>
-     - <file>
-
-   Reply 'ok' / '行' to execute. Reply with edits, or '我自己来' / 'manual' to abort.
-   ```
-
-6. **On confirmation**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push.
-
-7. **On rejection** (user replies "不行" / "我自己来" / "manual" / any pushback on the plan): stop. Do not attempt a second plan. The user will commit by hand; you skip ahead to 3.5 once they confirm.
-
-**Rules**:
-- No `git commit --amend` anywhere — three-stage three-commit flow (work commits → archive commit → journal commit).
-- Never push to remote in this step.
-- If the user wants different message wording but accepts the file grouping, edit the message and re-confirm once — but if they reject the grouping, exit to manual mode.
-- The batched plan is one prompt; do not prompt per commit.
+Inspect `git status --short` and staged changes. Keep unrelated files out of each commit. Verify the resulting hashes and paths.
 
 #### 3.5 Wrap-up reminder
 
-After the above, remind the user they can run `/finish-work` to wrap up (archive the task, record the session).
+Report checks, limitations and pending work. Use `tl-finish-work` only for authorized wrap-up.
 
 ---
 
@@ -489,7 +439,7 @@ This section is for developers who want to modify the Trellis workflow itself. A
 Edit the corresponding step's walkthrough body in the Phase 1 / 2 / 3 sections above. Critical invariants:
 - No active task must triage first and ask for task-creation consent before creating a Trellis task.
 - Planning must distinguish lightweight PRD-only tasks from complex tasks that require `prd.md`, `design.md`, and `implement.md` before start.
-- Every required execution path must keep the Phase 3.4 commit reminder reachable before `/trellis:finish-work`.
+- Every required execution path must keep the Phase 3.4 authorization check reachable before `/tl-finish-work`.
 
 All tag blocks live in the `## Phase Index` section above, immediately after each phase summary:
 
@@ -541,4 +491,4 @@ Supported events: `after_create / after_start / after_finish / after_archive`. N
 For the workflow state machine's runtime contract, the locations of all status writers, pseudo-statuses (`no_task` / `stale_<source_type>`), the hook reachability matrix, and other deep details, see:
 
 - `.trellis/spec/cli/backend/workflow-state-contract.md` — runtime contract + writer table + test invariants
-- `.trellis/scripts/inject-workflow-state.py` — actual parser (reads workflow.md only, no embedded text)
+- The installed workflow-state hook reads the active workflow at runtime.

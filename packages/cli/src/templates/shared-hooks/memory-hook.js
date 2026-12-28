@@ -6,7 +6,7 @@ import { memoryLauncher } from "./memory-launcher.js";
 export { memoryLauncher };
 
 export function memoryHook(platform, cwd, event, sessionId, cliFile) {
-  if (process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") return "";
+  if (process.env.TRELLIS_READ_ONLY === "1" || process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") return "";
   const [command, ...prefix] = memoryLauncher(cliFile);
   if (!command) return "";
   if (event !== "SessionStart") {

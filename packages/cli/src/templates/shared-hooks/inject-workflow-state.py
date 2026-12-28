@@ -72,7 +72,7 @@ from typing import Optional
 # get the full SessionStart overview; this short reminder points the main session
 # at the start skill once and leaves the per-turn state block compact.
 CODEX_NO_TASK_BOOTSTRAP_NOTICE = """<trellis-bootstrap>
-If you have not already loaded Trellis context this session, read the `trellis-start` skill once.
+If you have not already loaded Trellis context this session, read the `tl-start` skill once.
 </trellis-bootstrap>"""
 
 
@@ -199,6 +199,8 @@ def get_active_task(
     prompt.
     """
     active = _resolve_active_task(root, input_data)
+    if active is not None and active.source_type == "task_error":
+        return "unknown", "task_error", active.source
     if active is None or not active.task_path:
         return None
 
@@ -217,7 +219,7 @@ def get_active_task(
         return task_dir.name, f"stale_{active.source_type}", active.source
 
     task_json = task_dir / "task.json"
-    if not task_json.is_file():
+    if task_json.is_symlink() or not task_json.is_file():
         return task_dir.name, "task_error", active.source
     try:
         data = json.loads(task_json.read_text(encoding="utf-8"))
@@ -228,9 +230,9 @@ def get_active_task(
 
     task_id = data.get("id") or task_dir.name
     status = data.get("status", "")
-    if not isinstance(status, str) or not status:
+    if not isinstance(status, str) or not status.strip():
         return task_dir.name, "task_error", active.source
-    return task_id, status, active.source
+    return task_id, status.strip(), active.source
 
 
 # ---------------------------------------------------------------------------
@@ -339,7 +341,7 @@ def build_breadcrumb(
       "Refer to workflow.md for current step." line
     - `no_task` pseudo-status (task_id is None) → header omits task info
     """
-    lookup_key = breadcrumb_key or status
+    lookup_key = breadcrumb_key or ("task_error" if status.startswith("stale_") else status)
     body = templates.get(lookup_key)
     if body is None and lookup_key != status:
         body = templates.get(status)
@@ -387,7 +389,7 @@ def _load_hook_input() -> dict:
 
 
 def main() -> int:
-    if os.environ.get("TRELLIS_HOOKS") == "0" or os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
+    if os.environ.get("TRELLIS_READ_ONLY") == "1" or os.environ.get("TRELLIS_HOOKS") == "0" or os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
         return 0
 
     data = _load_hook_input()

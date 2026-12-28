@@ -1,5 +1,7 @@
 # Update Code-Spec - Capture Executable Contracts
 
+For recurring failures or uncertain causes, separate observation, hypothesis and verification. Review whether a durable project contract, decision or non-obvious pitfall changed. Update only the relevant authorized documentation when the evidence supports it. If documentation writes are outside scope, report the finding without writing. A review may conclude that no update is needed. Apply the following writing requirements only for authorized updates.
+
 When you learn something valuable (from debugging, implementing, or discussion), use this to update the relevant code-spec documents.
 
 **Timing**: After completing a task, fixing a bug, or discovering a new pattern

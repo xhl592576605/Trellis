@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { findCodeRoot as findStoreRoot, workflowDirOf as resolveStoreWorkflowDir, runtimeDirOf, renderWorkflowPaths } from "./external-store.js";
+import { findCodeRoot as findStoreRoot, workflowDirOf as resolveStoreWorkflowDir, runtimeDirOf, renderWorkflowPaths } from "../../../packages/cli/src/templates/shared-hooks/external-store.js";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -190,11 +190,14 @@ function readTaskDir(root: string, key: string | null): string | null {
   if (!key) return null;
   try {
     const wf = workflowDir(root);
-    const ctx = JSON.parse(
-      readText(join(runtimeDirOf(root), "sessions", `${key}.json`)),
-    ) as JsonObject;
+    const pointer = join(runtimeDirOf(root), "sessions", key + ".json");
+    if (!exists(pointer)) return null;
+    if (!containInRoot(runtimeDirOf(root), pointer)) return "task_error";
+    const ctx: unknown = JSON.parse(readText(pointer));
+    if (!isObj(ctx)) return "task_error";
+    if (ctx.current_task == null) return null;
     let ref = str(ctx.current_task);
-    if (!ref) return null;
+    if (!ref) return "task_error";
     ref = ref.replace(/\\/g, "/").replace(/^\.\//, "");
     if (ref.startsWith("tasks/")) ref = `.trellis/${ref}`;
     // Lexical `.trellis/...` display refs map onto the workflow dir's real
@@ -204,9 +207,10 @@ function readTaskDir(root: string, key: string | null): string | null {
       : isAbsolute(ref)
         ? ref
         : join(wf, "tasks", ref);
-    return containInAnyRoot([root, wf], candidate);
+    if (!existsSync(candidate) || !statSync(candidate).isDirectory()) return "stale";
+    return containInAnyRoot([root, wf], candidate) ?? "task_error";
   } catch {
-    return null;
+    return "task_error";
   }
 }
 
@@ -218,28 +222,40 @@ function workflowBreadcrumb(root: string, key: string | null): string {
   let wf = readText(join(workflowRoot, "workflow.md"));
   if (existsSync(join(root, CONF_FILENAME))) wf = renderWorkflowPaths(wf, workflowRoot);
   if (!wf) return "";
-  const templates: Record<string, string> = {};
+  const templates: Record<string, string> = Object.create(null);
   for (const m of wf.matchAll(WF_RE)) {
     const s = m[1] ?? "",
       b = (m[2] ?? "").trim();
     if (s && b) templates[s] = b;
   }
   const dir = readTaskDir(root, key);
-  let header = "Status: no_task",
-    lookup = "no_task";
-  if (dir) {
+  let lookup = dir === null ? "no_task" : dir === "stale" ? "stale" : "task_error";
+  let header = "Status: " + lookup;
+  if (dir && dir !== "stale" && dir !== "task_error") {
     try {
-      const d = JSON.parse(readText(join(dir, "task.json"))) as JsonObject;
-      const status = str(d.status) ?? "";
-      const id = str(d.id) ?? dir.split(/[\\/]/).pop() ?? "";
-      if (status) {
-        header = `Task: ${id} (${status})`;
+      const file = containInRoot(dir, join(dir, "task.json"));
+      const data: unknown = file && JSON.parse(readText(file));
+      const status = isObj(data) && str(data.status);
+      if (status && isObj(data)) {
         lookup = status;
+        header = "Task: " + (str(data.id) ?? dir.split(/[\\/]/).pop()) + " (" + status + ")";
       }
-    } catch {}
+    } catch { /* Preserve task_error for unreadable records. */ }
   }
-  const body = templates[lookup] ?? "Refer to workflow.md for current step.";
+  const body = templates[lookup === "stale" ? "task_error" : lookup] ?? "Refer to workflow.md for current step.";
   return `<workflow-state>\n${header}\n${body}\n</workflow-state>`;
+}
+
+// Only the reminder is optional. Never disable identity or memory checks here.
+function skipReminder(root: string, prompt: string): boolean {
+  if (!prompt) return false;
+  const config = readText(join(workflowDir(root), "config.yaml"));
+  const section = config.match(/^prompt_injection:[^\n]*\n((?:[ \t]+[^\n]*\n?|\n)*)/m)?.[1];
+  const value = section?.match(/^[ \t]+skip_keyword:[ \t]*(?:"([^"]*)"|'([^']*)'|([^#\n]*))/m);
+  const keyword = value ? (value[1] ?? value[2] ?? value[3]).trim() : "no-trellis";
+  if (!keyword) return false;
+  const escaped = keyword.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+  return new RegExp("(?<![\\p{L}\\p{N}_-])" + escaped + "(?![\\p{L}\\p{N}_-])", "iu").test(prompt);
 }
 
 // ── Session Overview ───────────────────────────────────────────────────
@@ -281,13 +297,11 @@ function workflowOverview(root: string, key: string | null): string {
 function buildStartupContext(
   root: string,
   key: string | null,
-  overview: string,
 ): string {
   const workflow = workflowOverview(root, key);
   return [
     "<session-context>\nTrellis compact SessionStart context. Use it to orient the session; load details on demand.\n</session-context>",
     FIRST_REPLY_NOTICE,
-    overview,
     memoryHook("pi", root, "SessionStart"),
     workflow,
     "<ready>\nUse the current workflow state to decide whether to create, continue, or skip a Trellis task.\n</ready>",
@@ -307,14 +321,18 @@ export default function trellisExtension(pi: {
     command: { description: string; handler: (args: string, ctx: PiExtensionContext) => void | Promise<void> },
   ) => void;
 }): void {
-  pi.registerCommand?.("trellis-memory", {
+  const register = (suffix: string, command: Parameters<NonNullable<typeof pi.registerCommand>>[1]) => {
+    pi.registerCommand?.("tl-" + suffix, command);
+    pi.registerCommand?.("trellis-" + suffix, command);
+  };
+  register("memory", {
     description: "Search Trellis project memory, or show <id>",
     handler: (args, ctx) => {
       const result = memoryQuery(resolveRoot(ctx), args);
       ctx.ui?.notify?.(result.text, result.type);
     },
   });
-  pi.registerCommand?.("trellis-memory-model", {
+  register("memory-model", {
     description: "Choose the memory extraction model and where to save it",
     handler: async (_args, ctx) => { await selectMemoryModel(resolveRoot(ctx), ctx); },
   });
@@ -332,7 +350,7 @@ export default function trellisExtension(pi: {
   pi.on?.("session_start", (event, ctx) => {
     getKey(event, ctx);
     ctx?.ui?.notify?.(
-      "Trellis project context is available. Use /trellis-start to bootstrap or /trellis-continue to resume.",
+      "Trellis project context is available. Use /tl-start to bootstrap or /tl-continue to resume.",
       "info",
     );
   });
@@ -348,15 +366,20 @@ export default function trellisExtension(pi: {
     const key = getKey(event, ctx);
     const root = resolveRoot(ctx);
     const scopedKey = cacheKey(key, ctx);
+    if (process.env.TRELLIS_READ_ONLY === "1") {
+      return { message: { customType: "trellis-runtime-context", content: "Read-only. Automatic context and memory hooks skipped. Do not write or advance tasks.", display: false } };
+    }
     const overview = sessionOverview(root, key);
     let startup = startupCache.get(scopedKey);
     if (startup === undefined) {
-      startup = buildStartupContext(root, key, overview);
-      startupCache.set(scopedKey, startup);
+      startup = buildStartupContext(root, key);
+      if (startup.includes("<trellis-workflow>")) startupCache.set(scopedKey, startup);
     }
-    const runtime = [workflowBreadcrumb(root, key), overview].filter(Boolean).join("\n\n");
+    const skip = isObj(event) && skipReminder(root, str(event.prompt) ?? "");
+    const runtime = [skip ? "" : workflowBreadcrumb(root, key), overview].filter(Boolean).join("\n\n");
     const changed = runtime !== lastRuntime.get(scopedKey) || root !== lastRoot.get(key);
-    lastRuntime.set(scopedKey, runtime);
+    if (skip || !overview) lastRuntime.delete(scopedKey);
+    else lastRuntime.set(scopedKey, runtime);
     lastRoot.set(key, root);
     const message = changed && runtime ? {
       customType: "trellis-runtime-context",
@@ -380,11 +403,12 @@ export default function trellisExtension(pi: {
   });
   pi.on?.("context", (event, ctx) => { getKey(event, ctx); });
   pi.on?.("agent_settled", (event, ctx) => {
-    if (isObj(event) && event.aborted === true) return;
+    if (process.env.TRELLIS_READ_ONLY === "1" || (isObj(event) && event.aborted === true)) return;
     const session = callStr(ctx?.sessionManager?.getSessionId, ctx?.sessionManager);
     if (session) runMemoryCheckpoint(resolveRoot(ctx), session, ctx, false);
   });
   pi.on?.("session_shutdown", (event, ctx) => {
+    if (process.env.TRELLIS_READ_ONLY === "1") return;
     const reason = lookupStr(event, ["reason"]);
     const session = callStr(ctx?.sessionManager?.getSessionId, ctx?.sessionManager);
     if (session && reason && ["quit", "new", "resume", "fork"].includes(reason)) {

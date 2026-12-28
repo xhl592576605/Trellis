@@ -130,7 +130,7 @@ def should_skip_injection() -> bool:
     """Check if any platform's non-interactive flag is set, or if Trellis
     hooks are explicitly disabled via TRELLIS_HOOKS=0 / TRELLIS_DISABLE_HOOKS=1.
     """
-    if os.environ.get("TRELLIS_HOOKS") == "0":
+    if os.environ.get("TRELLIS_READ_ONLY") == "1" or os.environ.get("TRELLIS_HOOKS") == "0":
         return True
     if os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
         return True
@@ -429,33 +429,35 @@ def _get_task_status(code_root: Path, trellis_dir: Path, input_data: dict) -> st
     """Return compact active-task status, artifact presence, and next action."""
     active = _resolve_active_task(code_root, trellis_dir, input_data)
 
+    if active.source_type == "task_error":
+        return "Status: task_error\nPreserve the session pointer and diagnose without changes."
     if not active.task_path:
         return (
             "Status: NO ACTIVE TASK\n"
-            "Next-Action: Classify the current turn before creating any Trellis task. "
-            "Simple conversation / small task asks only whether this turn should create a Trellis task. "
-            "Complex task asks whether task creation and planning are allowed."
+            "Answer questions and handle authorized low-risk local edits directly. "
+            "Create a managed task only when requested or approved."
         )
 
     task_ref = active.task_path
     task_dir = _resolve_task_dir(trellis_dir, task_ref)
     if active.stale or not task_dir.is_dir():
-        return (
-            f"Status: STALE POINTER\nTask: {task_ref}\n"
-            f"Next-Action: Run `python3 ./.trellis/scripts/task.py finish` to clear the stale pointer, "
-            "then ask the user what to work on next."
-        )
+        return "Status: STALE POINTER\nPreserve the pointer. Diagnose without switching tasks."
 
     task_json_path = task_dir / "task.json"
-    task_data = {}
-    if task_json_path.is_file():
-        try:
-            task_data = json.loads(task_json_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, PermissionError):
-            pass  # Optional task metadata; fall back to generic status.
-
+    error = "Status: task_error\nPreserve the record. Diagnose without modifying it."
+    if task_json_path.is_symlink() or not task_json_path.is_file():
+        return error
+    try:
+        task_data = json.loads(task_json_path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return error
+    if not isinstance(task_data, dict):
+        return error
     task_title = task_data.get("title", task_ref)
-    task_status = task_data.get("status", "unknown")
+    task_status = task_data.get("status")
+    if not isinstance(task_status, str) or not task_status.strip():
+        return error
+    task_status = task_status.strip()
     artifact_names = ("prd.md", "design.md", "implement.md")
     present = [name for name in artifact_names if (task_dir / name).is_file()]
     if (task_dir / "research").is_dir():
@@ -466,7 +468,7 @@ def _get_task_status(code_root: Path, trellis_dir: Path, input_data: dict) -> st
         return (
             f"Status: COMPLETED\nTask: {task_title}\n"
             f"Present: {present_line}\n"
-            "Next-Action: Run `/trellis:finish-work`. If the working tree is dirty, return to Phase 3.4 first."
+            "Next-Action: Verify delivery and authorization before /tl-finish-work."
         )
 
     has_prd = (task_dir / "prd.md").is_file()
@@ -476,7 +478,7 @@ def _get_task_status(code_root: Path, trellis_dir: Path, input_data: dict) -> st
         return (
             f"Status: PLANNING\nTask: {task_title}\n"
             f"Present: {present_line}\n"
-            "Next-Action: Load `trellis-brainstorm` and write `prd.md`. Stay in planning."
+            "Next-Action: Load `tl-brainstorm` and write `prd.md`. Stay in planning."
         )
 
     if task_status == "planning":
@@ -494,7 +496,7 @@ def _get_task_status(code_root: Path, trellis_dir: Path, input_data: dict) -> st
                 f"complex task must add {', '.join(missing_complex)} before start"
             )
         else:
-            next_bits.append("Planning artifacts are present; ask for review before `task.py start`")
+            next_bits.append("Verify approval of the current plan before `task.py start`")
         return (
             f"Status: PLANNING\nTask: {task_title}\n"
             f"Present: {present_line}\n"

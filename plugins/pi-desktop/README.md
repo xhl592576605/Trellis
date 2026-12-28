@@ -2,7 +2,7 @@
 
 A trusted checkout with a valid `.treills.conf.json` and matching Wiki binding can load session context even without Desktop skills or a Desktop marker. The extension checks the configured project and its Git or checkout identity before running Wiki scripts. An invalid explicit Desktop marker blocks context loading.
 
-Run `trellis init --pi-desktop` to add Desktop files and commands such as `/desktop-trellis-start`. Use `trellis update` to refresh those resources. PD-registered IDs take precedence for automatic matching. Only additional files from `.pi-desktop/skills/` are listed under `<project_skills>` with absolute paths for Read. Explicit Desktop commands still load their project files. Prompt Policy 0.3.1 groups both catalogs under `<skills>` in either extension order.
+Run `trellis init --pi-desktop` to add Desktop files and commands such as `/tl-start` and `/tl-check` (legacy `/desktop-trellis-start` still works). Use `trellis update` to refresh those resources. PD-registered IDs take precedence for automatic matching. Only additional files from `.pi-desktop/skills/` are listed under `<project_skills>` with absolute paths for Read. Explicit Desktop commands still load their project files. Prompt Policy 0.3.1 groups both catalogs under `<skills>` in either extension order.
 
 ## Install and update
 
@@ -12,13 +12,17 @@ Run `trellis init --pi-desktop` to add Desktop files and commands such as `/desk
 
 Grant `agent.extension` only in trusted projects. The extension checks the Wiki binding before each user turn.
 
-## Session context (0.1.11)
+## Session context (0.1.12)
 
 The startup snapshot follows native Pi order with session guidance, a one-time first-reply notice, overview, optional authorized memory, workflow index and a final routing cue. Workflow and memory configuration changes invalidate their respective snapshots. The current task and its workflow breadcrumb are refreshed for each user turn, and changed reminders are projected into the model context at the corresponding message. Previous reminders retain their original positions on tool continuations and later turns. Read live project details and memory on demand.
 
 Small session snapshots and reminder anchors are stored atomically in the host-owned session scratch directory, scoped to the verified checkout and Wiki binding. On resume they can be replayed without editing the transcript. After compaction the latest necessary reminder is restored. When scratch storage is unavailable the extension uses in-process state for the current runtime. Refresh failures appear as plugin notifications, and a failed memory refresh after a configuration change clears the previous preview until a successful retry. No additional permissions are required.
 
 This design keeps the system prompt stable across ordinary task changes with OpenAI-compatible providers. Actual cache hit rates depend on provider behavior and other context changes.
+
+## Read-only sessions
+
+Start Desktop with `TRELLIS_READ_ONLY=1` to skip Trellis context scripts, scratch writes and automatic extraction. This does not control Desktop's own transcript storage. For protection across restarts, use an independent first line `[trellis:read-only]`, `只读` or `本轮只读` with the matching CLI. Automatic extraction skips the session when the marker is present in its readable user history. A process flag alone cannot mark a stored transcript after the process exits.
 
 ## Native memory extraction
 

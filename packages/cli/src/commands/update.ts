@@ -1457,7 +1457,24 @@ async function getLatestNpmVersion(): Promise<string | null> {
 /**
  * Recursively collect all files in a directory
  */
-function collectAllFiles(dirPath: string, cwd = process.cwd()): string[] {
+function collectAllFiles(dirPath: string, cwd?: string): string[];
+function collectAllFiles(
+  dirPath: string,
+  cwd: string,
+  strict: true,
+): string[] | null;
+function collectAllFiles(
+  dirPath: string,
+  cwd = process.cwd(),
+  strict = false,
+): string[] | null {
+  // A backup may omit unsupported entries. A destructive migration must
+  // account for the whole tree, including dangling links and excluded dirs.
+  if (
+    strict &&
+    fs.lstatSync(dirPath, { throwIfNoEntry: false })?.isSymbolicLink()
+  )
+    return null;
   if (!fs.existsSync(dirPath)) return [];
 
   const rootStat = fs.statSync(dirPath);
@@ -1483,15 +1500,12 @@ function collectAllFiles(dirPath: string, cwd = process.cwd()): string[] {
       // Never follow symlinks / Windows directory junctions — a junction
       // pointing at an ancestor would loop the scan forever. Node's
       // `isSymbolicLink()` returns true for NTFS junctions since v12.
-      if (entry.isSymbolicLink()) continue;
-
       if (entry.isDirectory()) {
-        if (!shouldExcludeFromBackup(relativePath)) {
-          stack.push(fullPath);
-        }
+        if (!shouldExcludeFromBackup(relativePath)) stack.push(fullPath);
+        else if (strict) return null;
       } else if (entry.isFile()) {
         files.push(fullPath);
-      }
+      } else if (strict) return null;
     }
   }
 
@@ -1518,7 +1532,8 @@ function dirMatchesCurrentTemplates(
   const dirFullPath = resolveManagedPath(cwd, dirRelativePath);
   if (!fs.existsSync(dirFullPath)) return false;
 
-  const files = collectAllFiles(dirFullPath, cwd);
+  const files = collectAllFiles(dirFullPath, cwd, true);
+  if (!files) return false;
   if (files.length === 0) return false;
 
   for (const fullPath of files) {
@@ -1548,7 +1563,8 @@ function isDirectorySafeToReplace(
   const dirFullPath = resolveManagedPath(cwd, dirRelativePath);
   if (!fs.existsSync(dirFullPath)) return true;
 
-  const files = collectAllFiles(dirFullPath, cwd);
+  const files = collectAllFiles(dirFullPath, cwd, true);
+  if (!files) return false;
   if (files.length === 0) return true; // Empty directory is safe
 
   for (const fullPath of files) {
@@ -1696,7 +1712,22 @@ export function classifyMigrations(
     } else if (item.type === "rename-dir" && item.to) {
       const newPath = resolveManagedPath(cwd, item.to);
       const newExists = fs.existsSync(newPath);
+      if (fs.lstatSync(newPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        result.conflict.push(item);
+        continue;
+      }
 
+      // Retiring a legacy Pi root can delete the source when a canonical
+      // shared target exists. A clean target proves nothing about its source.
+      if (
+        item.from === ".pi/skills" &&
+        item.to === ".agents/skills" &&
+        (!dirHasManifestEntries(item.from, hashes) ||
+          !isDirectorySafeToReplace(cwd, item.from, hashes, templates))
+      ) {
+        result.conflict.push(item);
+        continue;
+      }
       if (newExists) {
         // Target exists - check if it only contains unmodified template files
         if (isDirectorySafeToReplace(cwd, item.to, hashes, templates)) {
@@ -2568,10 +2599,12 @@ async function updateTemplates(options: UpdateOptions): Promise<void> {
     (classifiedMigrations.auto.length > 0 ||
       classifiedMigrations.confirm.length > 0);
 
+  const skipOnly =
+    isSameVersion && options.skipAll && !options.force && !options.dryRun;
   if (
     changes.newFiles.length === 0 &&
     changes.autoUpdateFiles.length === 0 &&
-    changes.changedFiles.length === 0 &&
+    (changes.changedFiles.length === 0 || skipOnly) &&
     !hasPendingMigrations &&
     !hasSafeDeletes
   ) {
@@ -2582,7 +2615,13 @@ async function updateTemplates(options: UpdateOptions): Promise<void> {
       updateHashes(cwd, unchangedFileHashRepairs);
     }
 
-    if (isSameVersion) {
+    if (changes.changedFiles.length > 0) {
+      console.log(
+        chalk.gray(
+          `Skipped: ${changes.changedFiles.length} locally modified file(s).`,
+        ),
+      );
+    } else if (isSameVersion) {
       console.log(chalk.green("✓ Already up to date!"));
     } else {
       // Version changed but no file changes needed — still update the version stamp

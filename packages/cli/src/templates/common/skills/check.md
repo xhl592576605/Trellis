@@ -13,7 +13,7 @@ git status
 
 ## Step 2: Read Task Artifacts and Applicable Specs
 
-Read the current task artifacts in order:
+For a managed task, read current artifacts in order:
 
 - `prd.md`
 - `design.md` if present
@@ -33,7 +33,13 @@ Read the specific guideline files referenced — the index is a pointer, not the
 
 ## Step 3: Run Project Checks
 
-Run the project's lint, type-check, and test commands. Fix any failures before proceeding.
+Resolve the active project and affected packages. For managed work, review the current task artifacts. Read the applicable spec checklists and the guidance they reference. Reuse context only while it remains current. State the change boundary for non-trivial work.
+
+Verify the smallest relevant behavior during iteration. Before delivery, cover the full affected scope, including cross-package contracts. Reuse a passing result only for unchanged inputs, dependencies, configuration and scope. Run required project gates regardless of earlier checks when the project requires a fresh run.
+
+Report what passed, failed or was not run. Fix in-scope regressions and recheck. Explain unrelated failures separately. Never claim success for a skipped or failing check.
+
+Check tracked and untracked inputs, workspace manifests, dependencies and affected consumers. When configuration is absent, verify the package layout against the checkout.
 
 ## Step 4: Review Against Checklist
 

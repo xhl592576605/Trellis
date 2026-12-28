@@ -68,7 +68,7 @@ def _checkpoint(command: list[str], platform: str, cwd: str, session: str, close
 
 
 def main(platform: str | None = None, cli_file: Path | None = None) -> None:
-    if os.environ.get("TRELLIS_HOOKS") == "0" or os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
+    if os.environ.get("TRELLIS_READ_ONLY") == "1" or os.environ.get("TRELLIS_HOOKS") == "0" or os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
         return
     platform = platform or Path(__file__).parent.parent.name.removeprefix(".")
     if platform not in {"claude", "codex"}:

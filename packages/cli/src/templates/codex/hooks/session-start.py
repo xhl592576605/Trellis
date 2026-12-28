@@ -135,7 +135,7 @@ def _config_workflow_dir(conf: Path, code_root: Path) -> Path:
 
 
 def should_skip_injection() -> bool:
-    if os.environ.get("TRELLIS_HOOKS") == "0":
+    if os.environ.get("TRELLIS_READ_ONLY") == "1" or os.environ.get("TRELLIS_HOOKS") == "0":
         return True
     if os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
         return True
@@ -240,37 +240,40 @@ def _resolve_task_dir(trellis_dir: Path, task_ref: str) -> Path:
 
 def _get_task_status(code_root: Path, trellis_dir: Path, hook_input: dict) -> str:
     active = _resolve_active_task(code_root, trellis_dir, hook_input)
+    if active.source_type == "task_error":
+        return "Status: task_error\nPreserve the session pointer and diagnose without changes."
     if not active.task_path:
         return (
             "Status: NO ACTIVE TASK\n"
-            "Next: Classify the current turn and ask for task-creation consent "
-            "before creating any Trellis task."
+            "Answer questions and handle authorized low-risk local edits directly. "
+            "Create a managed task only when requested or approved."
         )
 
     task_ref = active.task_path
     task_dir = _resolve_task_dir(trellis_dir, task_ref)
     if active.stale or not task_dir.is_dir():
-        return (
-            f"Status: STALE POINTER\nTask: {task_ref}\n"
-            "Next: Task directory not found. Run: python3 ./.trellis/scripts/task.py finish"
-        )
+        return "Status: STALE POINTER\nPreserve the pointer. Diagnose without switching tasks."
 
     task_json_path = task_dir / "task.json"
-    task_data: dict = {}
-    if task_json_path.is_file():
-        try:
-            task_data = json.loads(task_json_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, PermissionError):
-            pass  # Optional task metadata; fall back to generic status.
-
+    error = "Status: task_error\nPreserve the record. Diagnose without modifying it."
+    if task_json_path.is_symlink() or not task_json_path.is_file():
+        return error
+    try:
+        task_data = json.loads(task_json_path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return error
+    if not isinstance(task_data, dict):
+        return error
     task_title = task_data.get("title", task_ref)
-    task_status = task_data.get("status", "unknown")
+    task_status = task_data.get("status")
+    if not isinstance(task_status, str) or not task_status.strip():
+        return error
+    task_status = task_status.strip()
 
     if task_status == "completed":
         return (
             f"Status: COMPLETED\nTask: {task_title}\n"
-            f"Next: Archive with `python3 ./.trellis/scripts/task.py archive {task_dir.name}` "
-            "or start a new task."
+            "Next: Verify delivery and authorization before /tl-finish-work."
         )
 
     has_prd = (task_dir / "prd.md").is_file()
@@ -283,15 +286,15 @@ def _get_task_status(code_root: Path, trellis_dir: Path, hook_input: dict) -> st
     ]
     present_line = ", ".join(present) if present else "none"
 
-    if not has_prd:
+    if task_status == "planning" and not has_prd:
         return (
             f"Status: PLANNING\nTask: {task_title}\nPresent: {present_line}\n"
-            "Next: Load trellis-brainstorm and write prd.md. Stay in planning."
+            "Next: Load tl-brainstorm and write prd.md. Stay in planning."
         )
 
     if task_status == "planning":
         if has_design and has_implement:
-            next_action = "Review planning artifacts with the user before `task.py start`."
+            next_action = "Verify approval of the current plan before `task.py start`."
         else:
             next_action = (
                 "Lightweight task can ask for start review with PRD-only; "
@@ -304,7 +307,7 @@ def _get_task_status(code_root: Path, trellis_dir: Path, hook_input: dict) -> st
 
     return (
         f"Status: {task_status.upper()}\nTask: {task_title}\nPresent: {present_line}\n"
-        "Next: Follow the matching per-turn workflow-state. Context order is jsonl entries, "
+        "Next: Follow the matching per-turn workflow-state. Read "
         "prd.md, design.md if present, implement.md if present."
     )
 

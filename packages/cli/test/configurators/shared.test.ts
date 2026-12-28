@@ -175,12 +175,12 @@ describe("resolvePlaceholders", () => {
   // -----------------------------------------------------------------------
 
   describe("{{CMD_REF:name}}", () => {
-    it("resolves with /trellis: prefix (Claude)", () => {
+    it("renders the short slash prefix (Claude)", () => {
       const result = resolvePlaceholders(
         "See {{CMD_REF:brainstorm}} for details",
         claudeCtx,
       );
-      expect(result).toBe("See /trellis:brainstorm for details");
+      expect(result).toBe("See /tl-brainstorm for details");
     });
 
     it("resolves with $ prefix (Codex)", () => {
@@ -188,32 +188,32 @@ describe("resolvePlaceholders", () => {
         "Run {{CMD_REF:check}} after coding",
         codexCtx,
       );
-      expect(result).toBe("Run $check after coding");
+      expect(result).toBe("Run $tl-check after coding");
     });
 
-    it("resolves with /trellis- prefix (Cursor)", () => {
+    it("renders the short slash prefix (Cursor)", () => {
       const result = resolvePlaceholders(
         "Use {{CMD_REF:finish-work}} when done",
         cursorCtx,
       );
-      expect(result).toBe("Use /trellis-finish-work when done");
+      expect(result).toBe("Use /tl-finish-work when done");
     });
 
     it("handles multiple CMD_REF in one template", () => {
       const input =
         "{{CMD_REF:start}} then {{CMD_REF:brainstorm}} then {{CMD_REF:check}}";
       expect(resolvePlaceholders(input, claudeCtx)).toBe(
-        "/trellis:start then /trellis:brainstorm then /trellis:check",
+        "/tl-start then /tl-brainstorm then /tl-check",
       );
     });
 
     it("handles hyphenated command names", () => {
       expect(resolvePlaceholders("{{CMD_REF:finish-work}}", claudeCtx)).toBe(
-        "/trellis:finish-work",
+        "/tl-finish-work",
       );
       expect(
         resolvePlaceholders("{{CMD_REF:check-cross-layer}}", codexCtx),
-      ).toBe("$check-cross-layer");
+      ).toBe("$tl-check-cross-layer");
     });
   });
 
@@ -247,7 +247,7 @@ describe("resolvePlaceholders", () => {
       );
       const py = process.platform === "win32" ? "python" : "python3";
       expect(result).toBe(
-        `${py} ./.trellis/scripts/task.py and /trellis:start`,
+        `${py} ./.trellis/scripts/task.py and /tl-start`,
       );
     });
   });
@@ -437,13 +437,13 @@ describe("resolvePlaceholders", () => {
 // ---------------------------------------------------------------------------
 
 describe("resolvePlaceholdersNeutral", () => {
-  it("renders {{CMD_REF:name}} as `name` (Trellis command) — platform-neutral", () => {
+  it("renders {{CMD_REF:name}} as `tl-name` (Trellis command) — platform-neutral", () => {
     expect(
       resolvePlaceholdersNeutral("See {{CMD_REF:brainstorm}}", claudeCtx),
-    ).toBe("See `brainstorm` (Trellis command)");
+    ).toBe("See `tl-brainstorm` (Trellis command)");
     expect(
       resolvePlaceholdersNeutral("See {{CMD_REF:brainstorm}}", codexCtx),
-    ).toBe("See `brainstorm` (Trellis command)");
+    ).toBe("See `tl-brainstorm` (Trellis command)");
   });
 
   it("produces byte-identical CMD_REF output across platforms", () => {

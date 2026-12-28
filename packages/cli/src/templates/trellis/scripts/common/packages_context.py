@@ -18,9 +18,11 @@ from .paths import (
     workflow_dir,
     DIR_SPEC,
     get_current_task,
+    resolve_task_ref,
     get_repo_root,
 )
 from .tasks import load_task
+from .trellis_config import parse_simple_yaml
 
 
 # =============================================================================
@@ -46,7 +48,8 @@ def _get_active_task_package(repo_root: Path) -> str | None:
     current = get_current_task(repo_root)
     if not current:
         return None
-    ct = load_task(repo_root / current)
+    task_dir = resolve_task_ref(current, repo_root)
+    ct = load_task(task_dir) if task_dir else None
     return ct.package if ct and ct.package else None
 
 
@@ -96,6 +99,22 @@ def get_packages_info(repo_root: Path) -> list[dict]:
     Returns empty list for single-repo projects.
     """
     packages = get_packages(repo_root)
+    # Discovery informs context only. Never change package configuration or
+    # reinterpret packages recorded on existing tasks. Restrict the fallback
+    # to the conventional workspace layout with matching local spec folders.
+    manifest = repo_root / "pnpm-workspace.yaml"
+    if not packages and manifest.is_file():
+        try:
+            patterns = parse_simple_yaml(manifest.read_text(encoding="utf-8"), str(manifest)).get("packages")
+        except (OSError, UnicodeError):
+            patterns = None
+        if patterns == ["packages/*"]:
+            packages = {
+                child.name: {"path": f"packages/{child.name}"}
+                for child in sorted((repo_root / "packages").glob("*"))
+                if not child.is_symlink() and (child / "package.json").is_file()
+                and (workflow_dir(repo_root) / DIR_SPEC / child.name).is_dir()
+            }
     if not packages:
         return []
 

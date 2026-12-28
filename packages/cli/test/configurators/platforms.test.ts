@@ -37,7 +37,6 @@ import {
   resolvePlaceholders,
   resolveAllAsSkills,
   resolveAllAsSkillsNeutral,
-  resolveBundledSkills,
   resolveCommands,
   resolveSkills,
   wrapWithCommandFrontmatter,
@@ -57,6 +56,38 @@ const BUNDLED_SKILL_NAMES = [
   "trellis-spec-bootstrap",
 ];
 const BUNDLED_SKILL_NAME = "trellis-meta";
+
+function withShortSkills(names: string[]): string[] {
+  return names.flatMap((name) => [name, name.replace(/^trellis-/, "tl-")]).sort();
+}
+
+it("provides one short entry per existing managed skill and command on every platform", () => {
+  for (const id of PLATFORM_IDS) {
+    const files = collectPlatformTemplates(id);
+    if (!files) throw new Error("No templates for " + id);
+    const aliases = new Set<string>();
+    for (const file of files.keys()) {
+      const skill = file.match(/^(.*\/skills\/)trellis-([\w-]+)\/SKILL\.md$/);
+      const command = file.match(/^(.*\/(?:commands|workflows|prompts)\/)(?:trellis[/-])?(?!tl-)([\w-]+)(\..+)$/);
+      const entry = skill ?? command;
+      if (!entry) continue;
+      const alias = entry[1] + "tl-" + entry[2] + (skill ? "/SKILL.md" : entry[3]);
+      expect(files.has(alias), id + " " + alias).toBe(true);
+      expect(aliases.has(alias)).toBe(false);
+      aliases.add(alias);
+      if (skill) {
+        expect(files.get(alias)).toContain("name: tl-" + skill[2]);
+        expect(files.get(alias)).toContain("../trellis-" + skill[2] + "/SKILL.md");
+      } else {
+        const original = files.get(file) ?? "";
+        const body = files.get(alias) ?? "";
+        expect(body.replace(/^name: tl-.*$/m, "name:")).toBe(original.replace(/^name: .*$/m, "name:"));
+        if (alias.endsWith(".json")) expect(JSON.parse(body)).toHaveProperty("command");
+      }
+    }
+    expect(aliases.size, id).toBeGreaterThan(0);
+  }
+});
 
 it("installs the memory model skill and the OpenCode command at their native paths", () => {
   const name = "trellis-memory-model/SKILL.md";
@@ -425,6 +456,21 @@ describe("configurePlatform", () => {
     );
   });
 
+  it("preserves an occupied short ID even when configuring twice in force mode", async () => {
+    const root = path.join(tmpDir, ".pi-desktop/skills");
+    const file = path.join(root, "tl-check/SKILL.md");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "private checker");
+    setWriteMode("force");
+    await configurePlatform("pi-desktop", tmpDir);
+    await configurePlatform("pi-desktop", tmpDir);
+    expect(fs.readFileSync(file, "utf8")).toBe("private checker");
+    const start = fs.readFileSync(path.join(root, "trellis-start/SKILL.md"), "utf8");
+    expect(start).toContain("`trellis-check`");
+    expect(start).not.toContain("`tl-check`");
+    expect(fs.existsSync(path.join(root, "trellis-check/SKILL.md"))).toBe(true);
+  });
+
   it("configurePlatform('codex') writes shared skill templates from common source", async () => {
     await configurePlatform("codex", tmpDir);
 
@@ -444,7 +490,7 @@ describe("configurePlatform", () => {
       .sort();
 
     expect(actualNames).toEqual(
-      [...expected.map((s) => s.name), ...BUNDLED_SKILL_NAMES].sort(),
+      withShortSkills([...expected.map((s) => s.name), ...BUNDLED_SKILL_NAMES]),
     );
 
     for (const skill of expected) {
@@ -498,7 +544,7 @@ describe("configurePlatform", () => {
       .sort();
 
     expect(actualNames).toEqual(
-      [...expected.map((s) => s.name), ...BUNDLED_SKILL_NAMES].sort(),
+      withShortSkills([...expected.map((s) => s.name), ...BUNDLED_SKILL_NAMES]),
     );
 
     for (const skill of expected) {
@@ -576,14 +622,14 @@ describe("configurePlatform", () => {
     const skillDirs = fs
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory());
-    expect(skillDirs.length).toBe(
-      resolveSkills(AI_TOOLS.gemini.templateContext).length +
-        resolveBundledSkills(AI_TOOLS.gemini.templateContext).filter((file) =>
-          file.relativePath.endsWith("/SKILL.md"),
-        ).length,
+    expect(skillDirs.map((entry) => entry.name).sort()).toEqual(
+      withShortSkills([
+        ...resolveSkills(AI_TOOLS.gemini.templateContext).map((skill) => skill.name),
+        ...BUNDLED_SKILL_NAMES,
+      ]),
     );
     for (const dir of skillDirs) {
-      expect(dir.name.startsWith("trellis-")).toBe(true);
+      expect(dir.name).toMatch(/^(?:trellis|tl)-/);
       expect(fs.existsSync(path.join(skillsDir, dir.name, "SKILL.md"))).toBe(
         true,
       );
@@ -628,7 +674,7 @@ describe("configurePlatform", () => {
       .map((entry) => entry.name.replace(/\.md$/, ""))
       .sort();
 
-    expect(actualNames).toEqual(expected.map((c) => c.name).sort());
+    expect(actualNames).toEqual(expected.flatMap((c) => [c.name, "tl-" + c.name]).sort());
 
     for (const cmd of expected) {
       const workflowPath = path.join(workflowsRoot, `${cmd.name}.md`);
@@ -651,8 +697,8 @@ describe("configurePlatform", () => {
     const wfFiles = fs
       .readdirSync(workflowsRoot)
       .filter((f) => f.endsWith(".md"));
-    expect(wfFiles.length).toBe(
-      resolveCommands(AI_TOOLS.devin.templateContext).length,
+    expect(wfFiles.sort()).toEqual(
+      resolveCommands(AI_TOOLS.devin.templateContext).flatMap(({ name }) => ["trellis-" + name + ".md", "tl-" + name + ".md"]).sort(),
     );
 
     // Skills
@@ -661,11 +707,11 @@ describe("configurePlatform", () => {
     const skillDirs = fs
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory());
-    expect(skillDirs.length).toBe(
-      resolveSkills(AI_TOOLS.devin.templateContext).length +
-        resolveBundledSkills(AI_TOOLS.devin.templateContext).filter((file) =>
-          file.relativePath.endsWith("/SKILL.md"),
-        ).length,
+    expect(skillDirs.map((entry) => entry.name).sort()).toEqual(
+      withShortSkills([
+        ...resolveSkills(AI_TOOLS.devin.templateContext).map((skill) => skill.name),
+        ...BUNDLED_SKILL_NAMES,
+      ]),
     );
   });
 
@@ -687,7 +733,7 @@ describe("configurePlatform", () => {
       .filter((f) => f.endsWith(".md"))
       .sort();
     expect(actualCommandFiles).toEqual(
-      expectedCommands.map((c) => `trellis-${c.name}.md`).sort(),
+      expectedCommands.flatMap((c) => [`trellis-${c.name}.md`, `tl-${c.name}.md`]).sort(),
     );
     for (const cmd of expectedCommands) {
       const name = `trellis-${cmd.name}`;
@@ -704,7 +750,7 @@ describe("configurePlatform", () => {
       .map((e) => e.name)
       .sort();
     expect(actualSkillDirs).toEqual(
-      [...expectedSkills.map((s) => s.name), ...BUNDLED_SKILL_NAMES].sort(),
+      withShortSkills([...expectedSkills.map((s) => s.name), ...BUNDLED_SKILL_NAMES]),
     );
     for (const skill of expectedSkills) {
       const filePath = path.join(skillsDir, skill.name, "SKILL.md");
@@ -1088,8 +1134,8 @@ describe("configurePlatform", () => {
     const promptFiles = fs
       .readdirSync(promptsDir)
       .filter((f) => f.endsWith(".prompt.md"));
-    expect(promptFiles.length).toBe(
-      resolveCommands(AI_TOOLS.copilot.templateContext).length,
+    expect(promptFiles.sort()).toEqual(
+      resolveCommands(AI_TOOLS.copilot.templateContext).flatMap(({ name }) => [name + ".prompt.md", "tl-" + name + ".prompt.md"]).sort(),
     );
 
     // Skills
@@ -1098,11 +1144,11 @@ describe("configurePlatform", () => {
     const skillDirs = fs
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory());
-    expect(skillDirs.length).toBe(
-      resolveSkills(AI_TOOLS.copilot.templateContext).length +
-        resolveBundledSkills(AI_TOOLS.copilot.templateContext).filter((file) =>
-          file.relativePath.endsWith("/SKILL.md"),
-        ).length,
+    expect(skillDirs.map((entry) => entry.name).sort()).toEqual(
+      withShortSkills([
+        ...resolveSkills(AI_TOOLS.copilot.templateContext).map((skill) => skill.name),
+        ...BUNDLED_SKILL_NAMES,
+      ]),
     );
   });
 
@@ -1394,7 +1440,7 @@ describe("configurePlatform", () => {
     expect(templates?.get(".pi/prompts/trellis-finish-work.md")).toBeDefined();
     expect(templates?.get(".pi/prompts/trellis-continue.md")).toBeDefined();
     expect(templates?.get(".pi/prompts/trellis-ledger.md")).toContain(
-      "trellis-ledger",
+      "tl-ledger",
     );
     expect(
       templates?.has(

@@ -40,12 +40,12 @@ function withProjectSkills(prompt, skills) {
   const ids = new Set();
   if (raw) for (const m of raw[1].matchAll(/^- `([^`]+)` — /gm)) ids.add(m[1]);
   if (formatted) for (const m of formatted[1].matchAll(/^    <id>([^<]+)<\/id>$/gm)) ids.add(m[1]);
-  const files = skills.filter(skill => !ids.has(skill.name));
+  const files = skills.filter(skill => !ids.has(skill.name) && !ids.has(skill.alias));
   if (!files.length) return prompt;
   const catalog = [
     '<project_skills>',
     'File-only skills: use Read with the absolute location for a matching file, once per task. Resolve references relative to its directory.',
-    ...files.map(s => '  <skill>\n    <name>' + s.name + '</name>\n    <description>' + escapeXml(s.description) +
+    ...files.map(s => '  <skill>\n    <name>' + (s.alias || s.name) + '</name>\n    <description>' + escapeXml(s.description) +
       '</description>\n    <location>' + escapeXml(s.file) + '</location>\n  </skill>'),
     '</project_skills>',
   ].join('\n');
@@ -68,17 +68,30 @@ export function projectSkills(cwd) {
     const root = realpathSync(join(project, '.pi-desktop', 'skills'));
     if (!inside(project, root)) return [];
     const result = [];
-    for (const entry of readdirSync(root, { withFileTypes: true }).sort((a,b) => a.name.localeCompare(b.name)).slice(0, 256)) {
+    const entries = readdirSync(root, { withFileTypes: true });
+    const occupied = new Set(entries.map(entry => entry.name));
+    for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name)).slice(0, 256)) {
       if (!entry.isDirectory() || !/^[a-z][a-z0-9-]{0,79}$/.test(entry.name)) continue;
       try {
-        const file = realpathSync(join(root, entry.name, 'SKILL.md'));
+        const candidate = join(root, entry.name, 'SKILL.md');
+        if (!lstatSync(candidate).isFile()) continue;
+        const file = realpathSync(candidate);
         if (!inside(root, file) || !statSync(file).isFile() || statSync(file).size > 128 * 1024) continue;
         const body = readFileSync(file, 'utf8');
-        result.push({ name: entry.name, file, description: skillDescription(body, entry.name) });
-        if (result.length >= 64) break;
+        result.push({ name: entry.name, file, forward: body.includes('<!-- trellis:short-alias -->'), description: skillDescription(body, entry.name) });
+        if (result.length >= 128) break;
       } catch { /* An unavailable skill does not hide the other skills. */ }
     }
-    return result;
+    // Managed short entries forward to the existing project file. Keep a
+    // user-owned collision independent, even when its suffix matches.
+    const names = new Set(result.map(skill => skill.name));
+    return result.flatMap(skill => {
+      if (skill.name.startsWith('tl-') && names.has('trellis-' + skill.name.slice(3)) && skill.forward) return [];
+      if (!skill.name.startsWith('trellis-')) return [skill];
+      const alias = 'tl-' + skill.name.slice(8);
+      if (occupied.has(alias) && !result.some(other => other.name === alias && other.forward)) return [skill];
+      return [{ ...skill, alias }];
+    }).slice(0, 64);
   } catch { return []; }
 }
 
@@ -146,7 +159,7 @@ function loadCache(file) {
 }
 
 function saveCache(file, state, ctx) {
-  if (!file) return;
+  if (!file || process.env.TRELLIS_READ_ONLY === '1') return;
   const text = JSON.stringify(state);
   if (Buffer.byteLength(text) > maxCacheBytes) return;
   const temporary = file + '.' + randomUUID() + '.tmp';
@@ -164,12 +177,23 @@ function anchor(message) {
   return digest(JSON.stringify([message.role, message.timestamp, message.content, message.summary]));
 }
 
+function skipReminder(root, prompt) {
+  if (typeof prompt !== "string" || !prompt) return false;
+  const config = readOptional(join(root, "config.yaml"));
+  const section = config.match(/^prompt_injection:[^\n]*\n((?:[ \t]+[^\n]*\n?|\n)*)/m)?.[1];
+  const value = section?.match(/^[ \t]+skip_keyword:[ \t]*(?:"([^"]*)"|'([^']*)'|([^#\n]*))/m);
+  const keyword = value ? (value[1] ?? value[2] ?? value[3]).trim() : "no-trellis";
+  if (!keyword) return false;
+  const escaped = keyword.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+  return new RegExp("(?<![\\p{L}\\p{N}_-])" + escaped + "(?![\\p{L}\\p{N}_-])", "iu").test(prompt);
+}
+
 function taskReminder(overview, workflow, projectDir) {
   const task = overview.match(/^## CURRENT TASK\r?\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]?.trim();
   if (!task) return '<trellis-runtime-context>Current task context unavailable. Resolve the active task for this session using Trellis before proceeding.</trellis-runtime-context>';
   const status = task === '(none)' ? 'no_task' : task.match(/^Status: ([^\r\n]+)$/m)?.[1] || 'task_error';
   const breadcrumbs = [...workflow.matchAll(/\[workflow-state:([A-Za-z0-9_-]+)\]\s*\n([\s\S]*?)\n\s*\[\/workflow-state:\1\]/g)];
-  const body = breadcrumbs.find(match => match[1] === status)?.[2]?.trim() || 'Refer to workflow.md for current step.';
+  const body = breadcrumbs.find(match => match[1] === (status === 'stale' ? 'task_error' : status))?.[2]?.trim() || 'Refer to workflow.md for current step.';
   // Match the shared hook's external-Wiki path rendering, including shell quoting.
   const rendered = body.replace(/(?<![\w/\\])(?:\.\/)?\.trellis\/([^\s`"'<>]+)/g, (_, path) => {
     const target = join(projectDir, path);
@@ -190,7 +214,7 @@ function projectRuntime(messages, active, ctx) {
   if (latest < 0) return original;
   const retained = anchors.slice(0, latest + 1).map(key => entries.get(key)).filter(Boolean);
   const previous = retained.at(-1);
-  if (previous?.content !== reminder) {
+  if (reminder && previous?.content !== reminder) {
     const key = anchors[latest];
     const existing = entries.get(key);
     if (existing) existing.content = reminder;
@@ -228,9 +252,13 @@ The acknowledgment must not alter the language used for the remainder of the res
 This notice is one-shot: do not repeat it after the first visible assistant reply in this session.
 </first-reply-notice>`;
 
-async function loadContext(pi, ctx, store, id, state) {
+async function loadContext(pi, ctx, store, id, state, readOnly) {
   const python = process.platform === 'win32' ? 'python' : 'python3';
   const script = join(store.projectDir, 'scripts', 'get_context.py');
+  if (readOnly) {
+    // Older installed scripts can initialize files even for a context query.
+    return { startup: '<trellis-hook-status>Read-only. Automatic context and memory hooks skipped. Do not write or advance tasks.</trellis-hook-status>', reminder: taskReminder('', '', store.projectDir) };
+  }
   const options = { cwd: ctx.cwd, env: { TRELLIS_CONTEXT_ID: 'pi_desktop_' + id, TRELLIS_PLATFORM: 'pi-desktop' }, timeout: 2500 };
   const overview = await contextCommand(pi, ctx, python, [script], options, 'session context');
   // Freeze the full overview on the first successful read. Only the small task
@@ -270,16 +298,25 @@ export default function extension(pi) {
   let active = null;
   pi.on('session_start', (_event, ctx) => {
     for (const skill of projectSkills(ctx.cwd)) {
-      if (registered.has(skill.name)) continue;
-      pi.registerCommand('desktop-' + skill.name, {
-        description: skill.description,
-        handler: async (args, context) => {
-          const current = projectSkills(context.cwd).find(s => s.name === skill.name);
-          if (!current) { context.ui?.notify?.('Project skill is no longer available.', 'warning'); return; }
-          await pi.sendUserMessage('Read the project skill at ' + current.file + ' using Read. Follow its instructions and resolve references relative to its directory. User request: ' + args);
-        },
-      });
-      registered.add(skill.name);
+      const legacy = 'desktop-' + skill.name;
+      const register = name => {
+        if (registered.has(name)) return;
+        if (pi.getCommands?.()?.some(command => command.name === name)) {
+          ctx.ui?.notify?.('Command /' + name + ' already exists. Preserving its owner.', 'warning');
+          return;
+        }
+        pi.registerCommand(name, {
+          description: skill.description,
+          handler: async (args, context) => {
+            const current = projectSkills(context.cwd).find(s => s.name === skill.name && (name === legacy || s.alias === name));
+            if (!current) { context.ui?.notify?.('Project skill is no longer available.', 'warning'); return; }
+            await pi.sendUserMessage('Read the project skill at ' + current.file + ' using Read. Follow its instructions and resolve references relative to its directory. User request: ' + args);
+          },
+        });
+        registered.add(name);
+      };
+      if (skill.alias) register(skill.alias);
+      register(legacy);
     }
   });
   pi.on('before_agent_start', async (event, ctx) => {
@@ -297,13 +334,17 @@ export default function extension(pi) {
     if (!store) return {systemPrompt: base + '\n\n<trellis-hook-status>Wiki binding unavailable.</trellis-hook-status>'};
     const id = sessionId(ctx);
     if (!id) return {systemPrompt: base + '\n\n<trellis-hook-status>Desktop session ID unavailable. Load context using session-bound Bash before starting a task.</trellis-hook-status>'};
+    const readOnly = process.env.TRELLIS_READ_ONLY === '1' ||
+      /^(?:\[trellis:read-only\]|只读|本轮只读)[ \t]*(?:\r?\n|$)/i.test(event.prompt ?? '');
     const scope = JSON.stringify([id, realpathSync(ctx.cwd), realpathSync(store.projectDir)]);
-    const file = cacheFile(id, scope);
-    let state = caches.get(scope);
+    const file = readOnly ? null : cacheFile(id, scope);
+    // Never attach a protected turn's anchor to a state saved by a later turn.
+    let state = readOnly ? loadCache(null) : caches.get(scope);
     if (!state) { state = loadCache(file); caches.set(scope, state); }
     const previous = JSON.stringify([state.overview, state.workflowRevision, state.memoryRevision, state.workflow, state.memory]);
-    const {startup, reminder} = await loadContext(pi, ctx, store, id, state);
-    active = {state, file, reminder, id, cwd: ctx.cwd};
+    const {startup, reminder} = await loadContext(pi, ctx, store, id, state, readOnly);
+    const skip = !readOnly && skipReminder(store.projectDir, event.prompt);
+    active = {state, file, reminder: skip ? null : reminder, id, cwd: ctx.cwd};
     if (previous !== JSON.stringify([state.overview, state.workflowRevision, state.memoryRevision, state.workflow, state.memory])) saveCache(file, state, ctx);
     return {systemPrompt: base + '\n\n' + startup};
   });

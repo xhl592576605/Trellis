@@ -1578,7 +1578,7 @@ describe("regression: JSON read/write failure reporting", () => {
     expect(r.stderr).toContain("not valid JSON");
   });
 
-  it("[audit] start still activates a task with a corrupt task.json but says why status and branch stayed", () => {
+  it("[audit] start rejects a corrupt task.json without changing the previous binding", () => {
     const env = { TRELLIS_CONTEXT_ID: "json-io-start" };
     expect(
       runTask(
@@ -1595,15 +1595,15 @@ describe("regression: JSON read/write failure reporting", () => {
       ).status,
     ).toBe(0);
     const name = `${datePrefix}-rot`;
+    const other = datePrefix + "-other";
+    expect(runTask(["create", "Other", "--slug", "other", "--description", "healthy", "--no-start"], env).status).toBe(0);
+    expect(runTask(["start", other], env).status).toBe(0);
     fs.writeFileSync(taskJsonPath(name), "{ not json");
-
     const r = runTask(["start", name], env);
-    // Tolerant: the session pointer is the point of the command.
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain("Current task set to");
-    // Observable: without this the absent status line reads as "not in planning".
+    expect(r.status).toBe(1);
     expect(r.stderr).toContain("not valid JSON");
-    expect(r.stderr).toContain("task.json not updated");
+    expect(fs.readFileSync(taskJsonPath(name), "utf8")).toBe("{ not json");
+    expect(runTask(["current"], env).stdout).toContain(other);
   });
 
   it("[audit] current --json carries a read-failure signal and stays silent when healthy", () => {
@@ -2949,27 +2949,17 @@ describe("regression: current-task path normalization", () => {
     return content ?? "";
   }
 
-  it("[session-current-task] task.py start without context key enters degraded mode (returns 0, no pointer)", () => {
-    // 0.5.3 hotfix: task.py start no longer hard-fails when no session identity
-    // is available (Windows + Claude Code, --continue resume, etc.). Instead it
-    // prints a degraded-mode warning and returns 0 so the AI workflow can
-    // proceed.
+  it("[session-current-task] task.py start fails without an identity or pointer", () => {
     setupTaskRepo();
     const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
 
-    const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis\\\\tasks\\\\issue-106")}`,
-      {
-        cwd: tmpDir,
-        encoding: "utf-8",
-        env: sessionEnv(),
-      },
-    );
+    const output = spawnSync(pythonCmd, [taskScriptPath, "start", ".trellis\\tasks\\issue-106"], {
+      cwd: tmpDir, encoding: "utf-8", env: sessionEnv(),
+    });
+    expect(output.status).toBe(1);
 
-    expect(output).toContain("Session identity not available");
-    expect(output).toContain("degraded");
-    expect(output).toContain("conversation context");
-    expect(output).toContain("TRELLIS_CONTEXT_ID");
+    expect(output.stderr).toContain("Session identity not available");
+    expect(output.stderr).toContain("TRELLIS_CONTEXT_ID");
 
     // No active-task pointer written
     expect(fs.existsSync(path.join(tmpDir, ".trellis", ".current-task"))).toBe(
@@ -2979,8 +2969,7 @@ describe("regression: current-task path normalization", () => {
       false,
     );
 
-    // task.json.status remains in_progress (was already in_progress; degraded
-    // mode preserves the existing status when not planning)
+    // A failed start must not alter an already active task.
     const taskJsonPath = path.join(
       tmpDir,
       ".trellis",
@@ -2992,10 +2981,7 @@ describe("regression: current-task path normalization", () => {
     expect(taskJson.status).toBe("in_progress");
   });
 
-  it("[session-current-task] task.py start in degraded mode flips planning → in_progress", () => {
-    // Verify the status flip path of degraded mode by setting up a task with
-    // status=planning explicitly, then asserting the flip happened without a
-    // session identity being available.
+  it("[session-current-task] task.py start preserves planning without identity", () => {
     setupTaskRepo();
     const taskJsonPath = path.join(
       tmpDir,
@@ -3009,14 +2995,11 @@ describe("regression: current-task path normalization", () => {
     fs.writeFileSync(taskJsonPath, JSON.stringify(taskJson, null, 2), "utf-8");
 
     const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
-    const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis\\\\tasks\\\\issue-106")}`,
-      { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
-    );
-
-    expect(output).toContain("planning → in_progress");
-    const after = JSON.parse(fs.readFileSync(taskJsonPath, "utf-8"));
-    expect(after.status).toBe("in_progress");
+    const output = spawnSync(pythonCmd, [taskScriptPath, "start", ".trellis/tasks/issue-106"], {
+      cwd: tmpDir, encoding: "utf-8", env: sessionEnv(),
+    });
+    expect(output.status).toBe(1);
+    expect(JSON.parse(fs.readFileSync(taskJsonPath, "utf-8"))).toEqual(taskJson);
   });
 
   it("[session-current-task] task.py start writes session runtime state when TRELLIS_CONTEXT_ID is set", () => {
@@ -3839,27 +3822,17 @@ print(json.dumps({
     });
   });
 
-  it("[grok] task.py start ignores GROK_SESSION_ID and enters degraded mode", () => {
-    // GROK_SESSION_ID is a real Grok Build env var, but it is only injected
-    // into hook script processes (confirmed against docs.x.ai and a real
-    // `grok -p` run: the bash-tool subprocess that actually runs task.py only
-    // sees GROK_AGENT=1). Grok therefore has no usable env session key, same
-    // as ZCode/Reasonix, and correctly degrades instead of pretending to
-    // resolve a session that was never available to this process.
+  it("[session-current-task] task.py start ignores GROK_SESSION_ID and refuses an unbound start", () => {
     setupTaskRepo();
     const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
 
-    const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
-      {
-        cwd: tmpDir,
-        encoding: "utf-8",
-        env: sessionEnv({ GROK_SESSION_ID: "native-a" }),
-      },
-    );
-
+    const result = spawnSync(pythonCmd, [taskScriptPath, "start", ".trellis/tasks/issue-106"], {
+      cwd: tmpDir, encoding: "utf-8", env: sessionEnv({ GROK_SESSION_ID: "native-a" }),
+    });
+    expect(result.status).toBe(1);
+    const output = result.stderr;
     expect(output).toContain("Session identity not available");
-    expect(output).toContain("degraded");
+    expect(output).toContain("Task unchanged");
     expect(output).not.toContain("session:grok_native-a");
     const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
     expect(fs.existsSync(path.join(sessionsDir, "grok_native-a.json"))).toBe(
@@ -3894,29 +3867,17 @@ print(json.dumps({
     expect(context.current_task).toBe(".trellis/tasks/issue-106");
   });
 
-  it("[session-current-task] task.py start ignores OPENCODE_RUN_ID and enters degraded mode", () => {
-    // Inverted from "uses OPENCODE_RUN_ID" on 2026-08-05. All three declared
-    // OpenCode names (OPENCODE_SESSION_ID / OPENCODE_SESSIONID /
-    // OPENCODE_RUN_ID) are absent from OpenCode 1.18.13's source and from the
-    // 59 OPENCODE_* literals in the shipped 1.17.18 binary; the OpenCode plugin
-    // is what actually carries identity, by prefixing the bash command with
-    // `export TRELLIS_CONTEXT_ID=…` (plugins/inject-subagent-context.js). So
-    // the env-table entry only ever pretended to work, and OpenCode now
-    // degrades honestly — same shape as the Grok case above.
+  it("[session-current-task] task.py start ignores OPENCODE_RUN_ID and refuses an unbound start", () => {
     setupTaskRepo();
     const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
 
-    const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
-      {
-        cwd: tmpDir,
-        encoding: "utf-8",
-        env: sessionEnv({ OPENCODE_RUN_ID: "run-a" }),
-      },
-    );
-
+    const result = spawnSync(pythonCmd, [taskScriptPath, "start", ".trellis/tasks/issue-106"], {
+      cwd: tmpDir, encoding: "utf-8", env: sessionEnv({ OPENCODE_RUN_ID: "run-a" }),
+    });
+    expect(result.status).toBe(1);
+    const output = result.stderr;
     expect(output).toContain("Session identity not available");
-    expect(output).toContain("degraded");
+    expect(output).toContain("Task unchanged");
     expect(output).not.toContain("session:opencode_run-a");
     const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
     expect(fs.existsSync(path.join(sessionsDir, "opencode_run-a.json"))).toBe(
@@ -5186,12 +5147,12 @@ print(json.dumps({
         ),
       ).toHaveLength(2);
 
-      const startOutput = execSync(
-        `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts", "task.py"))} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
-        { cwd: tmpDir, encoding: "utf-8", env: hookEnv() },
-      );
-      // Degraded, never a guess: two candidate keys means neither wins.
-      expect(startOutput).not.toContain("Source: session:");
+      const start = spawnSync(pythonCmd, [
+        path.join(tmpDir, ".trellis", "scripts", "task.py"),
+        "start", ".trellis/tasks/issue-106",
+      ], { cwd: tmpDir, encoding: "utf-8", env: hookEnv() });
+      expect(start.status).toBe(1);
+      expect(start.stderr).toContain("Session identity not available");
       expect(
         fs.existsSync(path.join(tmpDir, ".trellis", ".runtime", "sessions")),
       ).toBe(false);
@@ -5357,13 +5318,11 @@ print(json.dumps({
     );
 
     const ctx = new TrellisContext(tmpDir);
-    // With no input, legacy `.current-task` MUST still be ignored. Issue #264
-    // adds a single-session fallback that mirrors Python's
-    // `_resolve_single_session_fallback` — with exactly one session file
-    // present, the resolver picks it up (NOT the legacy file).
+    // Without a session key, neither the legacy pointer nor a different
+    // session file is evidence that this task belongs to the caller.
     const none = ctx.getActiveTask();
-    expect(none.taskPath).toBe(".trellis/tasks/opencode-task");
-    expect(none.source).toBe("session-fallback:opencode_oc-a");
+    expect(none.taskPath).toBeNull();
+    expect(none.source).toBe("unbound");
     expect(none.stale).toBe(false);
 
     const active = ctx.getActiveTask({
@@ -6590,14 +6549,14 @@ print(json.dumps({
     return readFileSync(templatePath, "utf-8");
   }
 
-  it("[workflow-state-r1] template workflow.md [workflow-state:in_progress] mentions commit (Phase 3.4)", () => {
+  it("[workflow-state-r1] execution checks commit authorization at 3.4", () => {
     const wf = templateWorkflowMd();
     const match = wf.match(
       /\[workflow-state:in_progress\]([\s\S]*?)\[\/workflow-state:in_progress\]/,
     );
     expect(match).toBeTruthy();
     const body = match?.[1] ?? "";
-    expect(body).toMatch(/commit \(Phase 3\.4\)/i);
+    expect(body).toContain("commit authorization at 3.4");
   });
 
   it("[#320] brainstorm templates require lossless PRD convergence before start", () => {
@@ -6725,9 +6684,7 @@ print(json.dumps({
     expect(output).not.toContain("#### 2.1 Implement");
   });
 
-  it("[workflow-v2] --mode phase --platform kilo keeps trellis-before-dev routing (agent-less path)", () => {
-    // Symmetric to the codex filter test: agent-less platforms MUST still
-    // see `trellis-before-dev` because they write code in the main session.
+  it("[workflow-v2] --mode phase --platform kilo keeps tl-before-dev routing", () => {
     writeTrellisScripts();
     writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
     writeProjectFile(
@@ -6746,7 +6703,7 @@ print(json.dumps({
       { cwd: tmpDir, encoding: "utf-8" },
     );
 
-    expect(output).toContain("`trellis-before-dev`");
+    expect(output).toContain("`tl-before-dev`");
     expect(output).not.toContain("Dispatch the `trellis-implement` sub-agent");
   });
 
@@ -8116,7 +8073,7 @@ describe("regression: migration manifest consistency", () => {
 // =============================================================================
 
 describe("regression: collectTemplates paths match init directory structure (0.3.1)", () => {
-  it("[0.3.1] all platforms with commands use consistent trellis/ subdirectory", () => {
+  it("[0.3.1] namespaced commands retain their legacy path and flat short name", () => {
     const platformsWithCommands = ["claude-code", "gemini"] as const;
     for (const id of platformsWithCommands) {
       const templates = collectPlatformTemplates(id);
@@ -8125,10 +8082,12 @@ describe("regression: collectTemplates paths match init directory structure (0.3
         k.includes("/commands/"),
       );
       for (const key of commandKeys) {
-        expect(
-          key,
-          `${id} command path should include trellis/ subdirectory: ${key}`,
-        ).toContain("/commands/trellis/");
+        const suffix = key.split("/commands/")[1];
+        expect(suffix).toMatch(/^(trellis\/|tl-)[\w-]+\.(md|toml)$/);
+        const counterpart = suffix.startsWith("tl-")
+          ? suffix.replace(/^tl-/, "trellis/")
+          : suffix.replace(/^trellis\//, "tl-");
+        expect(templates.has(key.replace(suffix, counterpart))).toBe(true);
       }
     }
   });
@@ -10153,7 +10112,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
       ["inherited", "main-dev"],
     ]);
 
-    const started = runTask(worktreeDir, ["start", `${datePrefix}-inherited`]);
+    const started = runTask(worktreeDir, ["start", `${datePrefix}-inherited`], { TRELLIS_CONTEXT_ID: "worktree-session" });
     expect(started.status, started.stderr).toBe(0);
 
     // Inheritance is read-only: copying the file in would go stale and shadow

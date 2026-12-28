@@ -243,6 +243,8 @@ describe("Pi current-agent integration", () => {
     const hook = handlers().get("before_agent_start");
     const first = hook?.({ systemPrompt: "base" }, ctx);
     expect(first?.message?.content).toContain("A:planning");
+    expect(first?.message?.content).toContain("<session-overview>");
+    expect(first?.systemPrompt).not.toContain("<session-overview>");
     expect(hook?.({ systemPrompt: "base" }, ctx)?.message).toBeUndefined();
     setStatus("in_progress");
     const changed = hook?.({ systemPrompt: "base" }, ctx);
@@ -280,6 +282,34 @@ describe("Pi current-agent integration", () => {
     };
     expect(hook?.(forced, ctx)?.systemPrompt).toContain(`forced\n\n`);
     expect(forced.systemPromptOptions.sections).toEqual({});
+  });
+
+  it("keeps broken pointers and unusable records distinct from no task", () => {
+    const { root, ctx } = project("A");
+    const hook = handlers().get("before_agent_start");
+    const state = () => hook?.({}, ctx)?.message?.content;
+    const pointer = join(root, ".trellis/.runtime/sessions/pi_session.json");
+    writeFileSync(join(root, ".trellis/tasks/demo/task.json"), "{");
+    expect(state()).toContain("task_error");
+    writeFileSync(pointer, JSON.stringify({ current_task: "tasks/missing" }));
+    expect(state()).toContain("stale");
+    writeFileSync(pointer, "[");
+    expect(state()).toContain("task_error");
+    rmSync(pointer);
+    expect(state()).toContain("A:no_task");
+  });
+
+  it("skips one reminder, respecting keyword boundaries and config", () => {
+    const { root, ctx } = project("A");
+    const hook = handlers().get("before_agent_start");
+    const turn = (prompt: string) => hook?.({ prompt }, ctx)?.message?.content ?? "";
+    expect(turn("NO-TRELLIS")).not.toContain("A:planning");
+    expect(turn("x-no-trellis")).toContain("A:planning");
+    const config = join(root, ".trellis/config.yaml");
+    writeFileSync(config, 'prompt_injection:\n  skip_keyword: "quiet"\n');
+    expect(turn("quiet")).not.toContain("A:planning");
+    writeFileSync(config, 'prompt_injection:\n  skip_keyword: ""\n');
+    expect(turn("no-trellis")).toContain("A:planning");
   });
 
   it("reasserts the current project's state after switching A to B to A", () => {

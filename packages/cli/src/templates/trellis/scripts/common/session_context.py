@@ -21,7 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .active_task import resolve_context_key
+from .active_task import resolve_active_task, resolve_context_key
 from .config import get_git_packages
 from .git import run_git
 from .packages_context import get_packages_section
@@ -467,6 +467,8 @@ def get_update_hint(repo_root: Path, context_key: str | None = None) -> str | No
     (`get_context.py`) used to be the only caller, so hook-driven platforms —
     Claude Code included — never saw the reminder at all.
     """
+    if os.environ.get("TRELLIS_READ_ONLY") == "1":
+        return None
     marker_path = _update_marker_path(repo_root, context_key)
     if marker_path.exists():
         return None
@@ -590,7 +592,7 @@ def get_trellis_instructions(repo_root: Path) -> str:
         f"- `{root / 'workspace'}` — developer journals and session traces.\n"
         f"- `{root / 'tasks'}` — task requirements, design, plans and research.\n\n"
         "Prefer the platform's Trellis commands/skills when available "
-        "(for example trellis-continue and trellis-finish-work). "
+        "(for example tl-continue and tl-finish-work). "
         "Project helpers may live under .agents/skills/ and platform agent directories.\n"
         "</trellis-instructions>"
     )
@@ -641,19 +643,27 @@ def get_context_text(repo_root: Path | None = None) -> str:
 
     # Current task
     lines.append("## CURRENT TASK")
-    current_task = get_current_task(repo_root)
+    active = resolve_active_task(repo_root)
+    current_task = active.task_path
     current_task_dir = resolve_task_ref(current_task, repo_root) if current_task else None
-    if current_task_dir is not None:
-        source_type, context_key, _ = get_current_task_source(repo_root)
+    if active.source_type == "task_error" or (current_task and not current_task_dir):
+        lines.append("Status: task_error")
+    elif active.stale:
+        lines.append("Status: stale")
+    elif current_task_dir is not None:
+        source_type, context_key = active.source_type, active.context_key
         lines.append(f"Path: {current_task}")
         lines.append(
             f"Source: {source_type}" + (f":{context_key}" if context_key else "")
         )
 
         ct = load_task(current_task_dir)
-        if ct:
+        status = ct.raw.get("status") if ct else None
+        if not ct or not isinstance(status, str) or not status.strip():
+            lines.append("Status: task_error")
+        else:
             lines.append(f"Name: {ct.name}")
-            lines.append(f"Status: {ct.status}")
+            lines.append(f"Status: {status.strip()}")
             lines.append(f"Created: {ct.raw.get('createdAt', 'unknown')}")
             if ct.description:
                 lines.append(f"Description: {ct.description}")
@@ -663,6 +673,8 @@ def get_context_text(repo_root: Path | None = None) -> str:
         if prd_file.is_file():
             lines.append("")
             lines.append("[!] This task has prd.md - read it for task details")
+    elif not active.context_key:
+        lines.append("(none) — session identity unavailable. Do not advance tasks.")
     else:
         lines.append("(none)")
     lines.append("")

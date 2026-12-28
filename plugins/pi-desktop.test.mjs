@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import extension, { projectSkills } from './pi-desktop/extension.mjs';
@@ -34,7 +34,31 @@ test('project skills and commands resolve against the invoking workspace', async
     await commands.get('desktop-trellis-start').handler('hello', { cwd: b });
     assert.match(messages[0], /SKILL.md/);
     assert.match(messages[0], /hello/);
+    handlers.get('session_start')({}, { cwd: b });
+    await commands.get('tl-start').handler('中文 项目 --check', { cwd: b });
+    assert.equal(messages.length, 2);
+    assert.ok(messages[1].includes(join(b, '.pi-desktop')));
+    assert.ok(messages[1].endsWith('中文 项目 --check'));
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('short commands preserve user files and existing host commands', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'desktop-collision-'));
+  t.after(() => rmSync(cwd, {recursive:true, force:true}));
+  const commands = new Map(), handlers = new Map();
+  for (const id of ['tl-check', 'trellis-check', 'trellis-start']) {
+    const root = join(cwd, '.pi-desktop', 'skills', id);
+    mkdirSync(root, {recursive:true});
+    writeFileSync(join(root, 'SKILL.md'), id);
+  }
+  mkdirSync(join(cwd,'.pi-desktop','skills','tl-ledger'));
+  mkdirSync(join(cwd,'.pi-desktop','skills','trellis-ledger'));
+  writeFileSync(join(cwd,'.pi-desktop','skills','trellis-ledger','SKILL.md'), 'Ledger');
+  extension({on:(name,fn)=>handlers.set(name,fn), getCommands:()=>[{name:'tl-start'}],
+    registerCommand:(name,command)=>commands.set(name,command)});
+  handlers.get('session_start')({}, {cwd});
+  assert.ok(!commands.has('tl-check') && !commands.has('tl-start') && !commands.has('tl-ledger'));
+  assert.ok(commands.has('desktop-trellis-start') && commands.has('desktop-trellis-check'));
 });
 
 test('only unregistered Desktop files use Read in both raw and formatted prompts', async t => {
@@ -170,6 +194,33 @@ test('startup stays stable while changed task reminders replay at their original
   const projectMessages=async messages=>(await handlers.get('context')({messages},ctx))?.messages ?? messages;
   const u1={role:'user',content:'start',timestamp:1}, a1={role:'assistant',content:[],timestamp:2};
   const u2={role:'user',content:'continue',timestamp:3}, u3={role:'user',content:'implement',timestamp:4};
+  const protectedTurn = {role:'user',content:'本轮只读\ninspect',timestamp:0};
+  await handlers.get('before_agent_start')({systemPrompt:base, prompt:protectedTurn.content},ctx);
+  assert.match((await projectMessages([protectedTurn]))[1].content, /unavailable/);
+  assert.equal(memoryCalls, 0);
+  assert.deepEqual(readdirSync(scratch), []);
+  const originalMode = process.env.TRELLIS_READ_ONLY;
+  try {
+    process.env.TRELLIS_READ_ONLY = '1';
+    task = 'task_error';
+    await start();
+    assert.match((await projectMessages([protectedTurn]))[1].content, /unavailable/);
+    assert.equal(memoryCalls, 0);
+    assert.deepEqual(readdirSync(scratch), []);
+  } finally {
+    if (originalMode === undefined) delete process.env.TRELLIS_READ_ONLY;
+    else process.env.TRELLIS_READ_ONLY = originalMode;
+  }
+  // The same live plugin must not write the protected anchor on a later turn.
+  await start();
+  const resumed = await projectMessages([protectedTurn,{...a1,timestamp:0},u1]);
+  assert.equal(resumed.length, 4);
+  assert.match(resumed.at(-1).content, /Status: task_error/);
+  const disk = JSON.parse(readFileSync(join(scratch,readdirSync(scratch)[0]),'utf8'));
+  assert.equal(disk.entries.length, 1);
+  assert.equal(disk.entries[0].timestamp, u1.timestamp);
+  assert.match((await projectMessages([u1]))[1].content, /Status: task_error/);
+  task='planning';
   const first=(await start()).systemPrompt;
   const firstMessages=await projectMessages([u1]);
   assert.equal(firstMessages.length,2);
@@ -181,6 +232,8 @@ test('startup stays stable while changed task reminders replay at their original
   assert.deepEqual(second.slice(0,2),firstMessages);
   assert.equal(second.length,4);
   task='in_progress';
+  await handlers.get('before_agent_start')({systemPrompt:base, prompt:'NO-TRELLIS'},ctx);
+  assert.deepEqual(await projectMessages([u1,a1,u2]),second);
   assert.equal((await start()).systemPrompt,first);
   const third=await projectMessages([u1,a1,u2,u3]);
   assert.deepEqual(third.slice(0,4),second);
@@ -272,6 +325,15 @@ test('main plugin processes completed event owners once using isolated model evi
     await handler({sessionId:'session-a', turnId:'1', reason:'aborted'});
     await handler({sessionId:'session-a', turnId:'1', reason:'error'});
     assert.equal(calls.length, 0);
+    const mode = process.env.TRELLIS_READ_ONLY;
+    try {
+      process.env.TRELLIS_READ_ONLY = '1';
+      await handler({sessionId:'session-a', turnId:'protected', reason:'completed'});
+      assert.equal(calls.length, 0);
+    } finally {
+      if (mode === undefined) delete process.env.TRELLIS_READ_ONLY;
+      else process.env.TRELLIS_READ_ONLY = mode;
+    }
     const event = {sessionId:'session-a', turnId:'2', reason:'completed'};
     await Promise.all([handler(event), handler(event)]);
     await handler(event);

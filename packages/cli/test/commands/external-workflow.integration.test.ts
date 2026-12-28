@@ -122,6 +122,46 @@ describe.skipIf(process.platform === "win32")(
       return task;
     }
 
+    it("reads the bound task and workspace without a browse link or implicit writes", async () => {
+      await init({ storage, project: "演示 项目", pi: true, yes: true });
+      fs.unlinkSync(path.join(code, ".trellis"));
+      const task = createTask(code, "context-probe");
+      const record = path.join(project, "tasks", task, "task.json");
+      const original = JSON.parse(fs.readFileSync(record, "utf8"));
+      vi.stubEnv("TRELLIS_READ_ONLY", "1");
+      const context = (...args: string[]) => py(code, "get_context.py", ...args);
+      const packages = () => JSON.parse(context("--mode", "packages", "--json"));
+      const current = () => JSON.parse(py(code, "task.py", "current", "--json"));
+      expect(current()).toMatchObject({ current_task: { status: "in_progress", id: original.id }, stale: false });
+      expect(current()).not.toHaveProperty("error");
+      expect(packages().mode).toBe("single-repo");
+      fs.writeFileSync(path.join(code, "pnpm-workspace.yaml"), 'packages:\n  - "packages/*"\n');
+      for (const name of ["cli", "core"]) {
+        fs.mkdirSync(path.join(project, "spec", name, "backend"), {recursive: true});
+        fs.mkdirSync(path.join(code, "packages", name), {recursive: true});
+        fs.writeFileSync(path.join(code, "packages", name, "package.json"), "{}");
+      }
+      fs.mkdirSync(path.join(project, "spec/docs-site"), {recursive: true});
+      fs.writeFileSync(record, JSON.stringify({...original, package: "core"}));
+      expect(packages()).toMatchObject({mode: "monorepo", activeTaskPackage: "core", packages: [{name: "cli"}, {name: "core"}]});
+      for (const value of ["{", "[]", "{}", '{"status":"  "}', '{"status":42}']) {
+        fs.writeFileSync(record, value);
+        expect(context()).toContain("Status: task_error");
+        expect(current().error.message).toBeTruthy();
+        expect(fs.readFileSync(record, "utf8")).toBe(value);
+      }
+      fs.writeFileSync(record, JSON.stringify({...original, status: "custom_review"}));
+      expect(context()).toContain("Status: custom_review");
+      expect(current().current_task.status).toBe("custom_review");
+      const saved = path.join(base, "saved.json");
+      fs.renameSync(record, saved);
+      fs.symlinkSync(saved, record);
+      expect(current().error.reason).toBe("symlink");
+      fs.renameSync(path.dirname(record), path.join(base, "moved"));
+      expect(context()).toContain("Status: stale");
+      expect(current().stale).toBe(true);
+    });
+
     it("resolves a home-relative locator consistently in Node and Python", async () => {
       const homeStore = fs.mkdtempSync(
         path.join(os.homedir(), ".trellis-tilde-test-"),
@@ -248,9 +288,11 @@ describe.skipIf(process.platform === "win32")(
       fs.appendFileSync(codexFile, "\n# feature user edit\n");
       const piBytes = fs.readFileSync(piFile, "utf8");
       const codexBytes = fs.readFileSync(codexFile, "utf8");
-      await update({ skipAll: true });
-      expect(fs.existsSync(path.join(other, ".trellis"))).toBe(false);
       const backups = path.join(runtimeDirOf(other), "backups");
+      // Creating a sidecar writes to this checkout and requires a backup.
+      await update({ createNew: true });
+      expect(fs.readFileSync(codexFile + ".new", "utf8")).not.toContain("feature user edit");
+      expect(fs.existsSync(path.join(other, ".trellis"))).toBe(false);
       const backup = path.join(
         backups,
         fs.readdirSync(backups)[0] ?? "missing",

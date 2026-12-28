@@ -76,6 +76,7 @@ function cli(args, onRequest) {
 
 async function onTurnEnded(event) {
   const { sessionId, turnId, reason } = event;
+  if (process.env.TRELLIS_READ_ONLY === '1') return;
   if (!loaded || reason !== 'completed' || !/^[a-zA-Z0-9_-]{4,160}$/.test(sessionId || '') || !turnId) return;
   const key = JSON.stringify([sessionId, turnId]);
   if (seen.has(key) || running.has(sessionId)) return;

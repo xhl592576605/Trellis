@@ -1,6 +1,6 @@
 {
   "name": "trellis-wiki-core",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "trellis-wiki core SDK — channel and task domain primitives consumed by the trellis-wiki CLI and downstream Node services",
   "type": "module",
   "main": "./dist/index.js",

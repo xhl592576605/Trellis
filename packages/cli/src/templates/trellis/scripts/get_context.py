@@ -9,6 +9,13 @@ Usage:
 
 from __future__ import annotations
 
+import os
+import sys
+
+if os.environ.get("TRELLIS_READ_ONLY") == "1":
+    sys.dont_write_bytecode = True
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+
 from common.git_context import main
 
 

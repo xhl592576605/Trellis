@@ -94,7 +94,7 @@ export function collectOpenCodeTemplates(): Map<string, string> {
   }
   files.set(
     ".opencode/commands/trellis-memory-model.md",
-    "---\ndescription: Configure the Trellis memory extraction model\n---\nLoad the trellis-memory-model skill and configure the opencode host.\n\nUser arguments: $ARGUMENTS\n",
+    "---\ndescription: Configure the Trellis memory extraction model\n---\nLoad the tl-memory-model skill and configure the opencode host.\n\nUser arguments: $ARGUMENTS\n",
   );
   for (const [filePath, content] of collectSkillTemplates(
     ".opencode/skills",

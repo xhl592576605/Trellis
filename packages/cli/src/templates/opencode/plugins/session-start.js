@@ -31,7 +31,7 @@ export default async ({ directory }) => {
 
   return {
     event: async ({ event }) => {
-      if (process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1" ||
+      if (process.env.TRELLIS_READ_ONLY === "1" || process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1" ||
           process.env.OPENCODE_NON_INTERACTIVE === "1") return
       const sessionId = event?.properties?.sessionID
       if (event?.type === "session.idle" && typeof sessionId === "string") {
@@ -50,7 +50,7 @@ export default async ({ directory }) => {
           return
         }
 
-        if (process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") {
+        if (process.env.TRELLIS_READ_ONLY === "1" || process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") {
           debugLog("session", "Skipping - TRELLIS_HOOKS disabled")
           return
         }

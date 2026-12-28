@@ -597,6 +597,7 @@ export class MemoryStore {
   }
 
   async retryCommit(): Promise<void> {
+    if (process.env.TRELLIS_READ_ONLY === "1") return;
     if (this.pendingCommit())
       await this.transaction(() => this.commitChanges([]));
   }

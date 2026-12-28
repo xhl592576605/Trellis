@@ -20,6 +20,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   fs.rmSync(project, { recursive: true, force: true });
 });
@@ -33,6 +34,19 @@ const evidence = [
 ];
 
 describe("project memory", () => {
+  it.each(["只读", "本轮只读", "[trellis:read-only]"])("skips protected sessions even on later close: %s", async marker => {
+    const transaction = vi.spyOn(store, "transaction");
+    const runPi = vi.fn();
+    const turns = [{ role: "user" as const, text: marker + "\nprivate sentinel" }, ...evidence, ...evidence, ...evidence];
+    for (const closed of [false, true]) {
+      expect(await distill(store, "pi-desktop:protected", turns, {
+        automatic: true, host: "pi-desktop", closed, runPi,
+      })).toEqual({ status: "skipped", reason: "read-only session" });
+    }
+    expect(transaction).not.toHaveBeenCalled();
+    expect(runPi).not.toHaveBeenCalled();
+  });
+
   it("automatically resolves an authorized Pi preference to one Desktop model", async () => {
     await store.saveModel("project", "pi", {
       provider: "pi",
@@ -850,6 +864,13 @@ describe("project memory", () => {
       await program.parseAsync(["memory", ...args], { from: "user" });
     };
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.stubEnv("TRELLIS_READ_ONLY", "1");
+    await run("search", "edited note");
+    await run("show", entry.id);
+    expect(git("rev-parse", "HEAD")).toBe(head);
+    expect(git("diff", "--cached", "--name-only")).toBe("other-project.md");
+    expect(wiki.pendingCommit()).toBe(true);
+    vi.unstubAllEnvs();
     await run("search", "edited note");
     expect(log).toHaveBeenLastCalledWith(expect.stringContaining(entry.id));
     expect(git("rev-parse", "HEAD")).not.toBe(head);

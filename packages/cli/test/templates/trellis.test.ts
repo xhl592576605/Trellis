@@ -172,10 +172,10 @@ describe("trellis template constants", () => {
     }
   });
 
-  it("workflow.md ships a task_error breadcrumb that repairs the existing task", () => {
+  it("workflow.md ships a task_error breadcrumb that protects the existing task", () => {
     const taskError = workflowStateBreadcrumb("task_error");
-    expect(taskError).toContain("Do not create or activate another task");
-    expect(taskError).toContain("repair its task.json");
+    expect(taskError).toContain("Preserve the pointer and existing artifacts");
+    expect(taskError).toContain("without explicit recovery instructions");
     expect(taskError).toContain("valid JSON object with a non-empty status");
   });
 

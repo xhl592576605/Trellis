@@ -103,7 +103,7 @@ export async function selectMemoryModel(cwd, ctx, cliFile) {
 
 export function runMemoryCheckpoint(cwd, sessionId, ctx, closed, cliFile) {
   if (
-    process.env.TRELLIS_HOOKS === "0" ||
+    process.env.TRELLIS_READ_ONLY === "1" || process.env.TRELLIS_HOOKS === "0" ||
     process.env.TRELLIS_DISABLE_HOOKS === "1"
   )
     return;

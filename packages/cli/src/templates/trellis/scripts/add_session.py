@@ -48,12 +48,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from collections.abc import Callable
 from functools import wraps
 from datetime import datetime
 from pathlib import Path
+
+if os.environ.get("TRELLIS_READ_ONLY") == "1":
+    sys.dont_write_bytecode = True
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
 
 from common.paths import (
     DIR_TASKS,
@@ -1989,6 +1994,8 @@ def main() -> int:
                         help="Read extra content from stdin (explicit opt-in)")
 
     args = parser.parse_args()
+    if os.environ.get("TRELLIS_READ_ONLY") == "1":
+        parser.error("TRELLIS_READ_ONLY=1 prevents this operation")
 
     if args.no_commit and args.require_commit:
         parser.error("--require-commit cannot be combined with --no-commit")

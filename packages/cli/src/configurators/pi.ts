@@ -44,7 +44,7 @@ export function collectPiTemplates(): Map<string, string> {
 
   files.set(
     ".pi/prompts/trellis-ledger.md",
-    "---\ndescription: Open the project ledger\n---\nUse the trellis-ledger skill. $ARGUMENTS\n",
+    "---\ndescription: Open the project ledger\n---\nUse the tl-ledger skill. $ARGUMENTS\n",
   );
 
   // Shared skills go to `.agents/skills/` (Pi discovers this cross-platform

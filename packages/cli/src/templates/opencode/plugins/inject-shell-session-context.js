@@ -82,7 +82,7 @@ export default async ({ directory, platform: hostPlatform = process.platform, en
   const ctx = new TrellisContext(directory)
   return {
     "tool.execute.before": async (input, output) => {
-      if (process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") return
+      if (process.env.TRELLIS_READ_ONLY === "1" || process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") return
       if (input?.tool?.toLowerCase() !== "bash") return
       injectTrellisContextIntoBash(ctx, input, output, hostPlatform, env)
     },

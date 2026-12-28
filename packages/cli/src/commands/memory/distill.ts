@@ -271,6 +271,21 @@ export async function distill(
     desktopModels?: Parameters<MemoryStore["desktopModel"]>[0];
   },
 ): Promise<Checkpoint | { status: "skipped"; reason: string }> {
+  // Inspect the complete dialogue before selecting a checkpoint window. A
+  // later turn or close event must not backfill an earlier protected turn.
+  if (
+    process.env.TRELLIS_READ_ONLY === "1" ||
+    (options.automatic &&
+      turns.some(
+        (turn) =>
+          turn.role === "user" &&
+          !turn.kind &&
+          /^(?:\[trellis:read-only\]|只读|本轮只读)[ \t]*(?:\r?\n|$)/i.test(
+            turn.text,
+          ),
+      ))
+  )
+    return { status: "skipped", reason: "read-only session" };
   if (!store.enabled())
     return { status: "skipped", reason: "memory is disabled for this Wiki" };
   const {

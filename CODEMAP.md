@@ -13,13 +13,14 @@ Trellis/
 │   │   ├── ledger/                # 项目台账 CLI、脚本候选和任务关联
 │   │   └── memory/                # 项目 Markdown 记忆、独立模型提炼和候选治理
 │   ├── src/utils/storage-update.ts # 普通 update 与存储迁移共用的产品快照、精确提交及失败恢复
-│   ├── src/configurators/         # 各 AI 平台接入；collectTemplates 是文件清单唯一来源
+│   ├── src/configurators/         # 各 AI 平台接入，collectTemplates 与共用渲染层生成安装和更新清单、tl- 短入口及长名兼容
 │   ├── src/templates/             # 分发模板（trellis 脚本、common skills、各平台目录）
 │   │   ├── common/bundled-skills/ # 跨平台技能，含项目台账、会话回查和长期记忆
 │   │   │   ├── trellis-feature-doc/SKILL.md # 优先读取任务需求，按最终交付行为生成功能说明和提测文档
+│   │   ├── pi-desktop/            # CLI 随附的 trellis.project-loader-0.1.12.piplug 安装包
 │   │   ├── shared-hooks/         # 跨平台 hook、存储定位与记忆桥接
 │   │   └── trellis/scripts/       # 随项目安装的 Python（与外部存储 scripts 保持孪生一致；会话动态注入 wiki 导航）
-│   ├── src/migrations/manifests/  # 版本迁移链（0.7.0 = 外部存储；0.7.4 = 动态导航与旧 AGENTS.md 托管退出）
+│   ├── src/migrations/manifests/  # 版本迁移链（0.7.0 = 外部存储；0.7.4 = 动态导航与旧 AGENTS.md 托管退出；0.10.0 = tl- 短入口与工作流升级）
 │   ├── scripts/                   # 发布与预检（release.js、release-preflight、check-release-manifest）
 │   ├── dist/                      # CLI 构建产物与复制后的分发模板（勿手改）
 │   └── test/                      # vitest（含市场一致性回归）
