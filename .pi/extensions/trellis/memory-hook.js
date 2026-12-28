@@ -31,7 +31,7 @@ export function memoryQuery(cwd, input, cliFile) {
   const request = input.trim();
   const detail = /^show(?:\s+(\S+))?$/.exec(request);
   if (detail && !/^[a-f0-9-]{16,64}$/.test(detail[1] ?? "")) {
-    return { text: "Usage: /trellis-memory show <id>", type: "warning" };
+    return { text: "Usage: /tl-memory show <id>", type: "warning" };
   }
   const args = detail ? ["show", detail[1]] : ["search", "--text", "--", request];
   const result = command && spawnSync(command, [...prefix, "memory", ...args], {

@@ -52,7 +52,7 @@ export function collectSnowTemplates(): Map<string, string> {
   const ctx = config.templateContext;
   const files = new Map<string, string>();
 
-  // hasHooks=true → resolveAllAsSkills drops trellis-start.
+  // hasHooks=true → resolveAllAsSkills drops tl-start.
   for (const [filePath, content] of collectSkillTemplates(
     ".snow/skills",
     resolveAllAsSkills(ctx),
@@ -64,7 +64,7 @@ export function collectSnowTemplates(): Map<string, string> {
   for (const cmd of resolveCommands(ctx)) {
     const body = replacePythonCommandLiterals(cmd.content);
     files.set(
-      `.snow/commands/trellis-${cmd.name}.json`,
+      `.snow/commands/tl-${cmd.name}.json`,
       buildSnowCommandJson(cmd.name, body),
     );
   }

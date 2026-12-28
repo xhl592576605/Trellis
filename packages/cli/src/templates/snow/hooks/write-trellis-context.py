@@ -389,8 +389,8 @@ def build_context(
     lines.extend([
         "## Main-session checklist",
         "1. Follow .trellis/workflow.md in the current agent.",
-        "2. Read task artifacts and applicable specs with trellis-before-dev.",
-        "3. Implement directly, then run trellis-check and project validation.",
+        "2. Read task artifacts and applicable specs with tl-before-dev.",
+        "3. Implement directly, then run tl-check and project validation.",
         "",
     ])
 

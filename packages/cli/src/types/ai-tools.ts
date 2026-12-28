@@ -96,15 +96,7 @@ export type CliFlag =
  */
 export interface TemplateContext {
   /** Prefix for cross-referencing other commands/skills */
-  cmdRefPrefix:
-    | "/trellis:"
-    | "/trellis-"
-    | "/desktop-trellis-"
-    | "$"
-    | "/"
-    | "/skill trellis-"
-    | "/skill:trellis-"
-    | "trellis-";
+  cmdRefPrefix: "/" | "$" | "" | "/skill " | "/skill:";
   /** Description of AI executor actions shown in role tables */
   executorAI:
     | "Bash scripts or Task calls"
@@ -191,7 +183,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: true,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -207,7 +199,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: true,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/trellis-",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -222,14 +214,14 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     cliFlag: "opencode",
     defaultChecked: false,
     // hasHooks: false — OpenCode has no session-start hook. The pre-v0.5.0
-    // `.opencode/commands/trellis/start.md` deprecation in
+    // `.opencode/commands/tl-start.md` deprecation in
     // migrations/manifests/0.5.0-beta.0.json assumed a hook would replace it;
     // that never happened for OpenCode, so `resolveCommands`/`filterCommands`
     // (see configurators/shared.ts) still generate `/start` as the live
     // fallback command for this `agentCapable && !hasHooks` platform.
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -262,7 +254,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or file reads",
       userActionLabel: "Workflows",
       agentCapable: false,
@@ -296,7 +288,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -330,7 +322,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/trellis-",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or file reads",
       userActionLabel: "Workflows",
       agentCapable: false,
@@ -362,7 +354,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -401,7 +393,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/trellis-",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -415,9 +407,9 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     // `.dsh/skills/` (rank-100 project root) natively and the agent loads
     // skills by name through its skill-loader tool. No session-start hook
     // ships in the default web/headless profiles, so `hasHooks: false` and
-    // `trellis-start` stays as a user-invocable skill. Entry skills reference
-    // other skills by bare name (`trellis-<name>`), hence `cmdRefPrefix:
-    // "trellis-"`.
+    // `tl-start` stays as a user-invocable skill. Entry skills reference
+    // other skills by bare name (`tl-<name>`), hence `cmdRefPrefix:
+    // ""`.
     name: "DeepSeek Harness (dsh)",
     templateDirs: ["common", "dsh"],
     configDir: ".dsh",
@@ -426,7 +418,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "trellis-",
+      cmdRefPrefix: "",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Skills",
       agentCapable: true,
@@ -447,7 +439,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/trellis-",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -464,7 +456,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/desktop-trellis-",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -480,7 +472,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/skill trellis-",
+      cmdRefPrefix: "/skill ",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Skills",
       agentCapable: true,
@@ -515,7 +507,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
       marketplaceUrl: "https://github.com/CNHLAIA/ZCode-Trellis-Plugin.git",
     },
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Agent calls",
       userActionLabel: "Skills",
       agentCapable: true,
@@ -535,7 +527,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/trellis-",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Commands",
       agentCapable: true,
@@ -551,7 +543,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -565,7 +557,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
    * Phase 0 verified (Grok 0.2.101): skills/agents/AGENTS.md load correctly;
    * Claude-style hook `additionalContext` is NOT injected into the model.
    * Do not set hasHooks/hasPythonHooks true until Grok consumes hook stdout.
-   * Commands are flat under `.grok/commands/trellis-*.md` (Grok slash-command layout).
+   * Commands are flat under `.grok/commands/tl-*.md` (Grok slash-command layout).
    */
   grok: {
     name: "Grok Build",
@@ -576,7 +568,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/trellis-",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Agent calls",
       userActionLabel: "Skills",
       agentCapable: true,
@@ -591,8 +583,8 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
    * `.agents/skills/` (agentskills.io standard), so workflow/bundled skills go
    * to the shared root via the neutral resolver (byte-identical to
    * Codex/Gemini/Pi writes) while user-invocable entry points
-   * (`trellis-start` / `trellis-continue` / `trellis-finish-work`, invoked as
-   * `/skill:trellis-<name>`) and the Trellis sub-agent prompts live under
+   * (`tl-start` / `tl-continue` / `tl-finish-work`, invoked as
+   * `/skill:tl-<name>`) and the Trellis sub-agent prompts live under
    * `.kimi-code/skills/`.
    *
    * Kimi has no project-level hooks/settings file Trellis may write (hooks are
@@ -600,7 +592,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
    * keep the pull-based prelude. They ship both as skills and as project-level
    * custom sub-agent definitions under `.kimi-code/agents/` (Claude
    * Code-compatible frontmatter), so the main session can dispatch
-   * `trellis-<name>` sub-agents directly.
+   * `tl-<name>` sub-agents directly.
    */
   kimi: {
     name: "Kimi Code",
@@ -611,7 +603,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/skill:trellis-",
+      cmdRefPrefix: "/skill:",
       executorAI: "Bash scripts or Agent calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -623,11 +615,11 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
    * Snow CLI - class-1 platform.
    *
    * Skills: `.snow/skills/` (Claude Code Skills compatible)
-   * Commands: `.snow/commands/trellis-*.json` (type: prompt)
+   * Commands: `.snow/commands/tl-*.json` (type: prompt)
    * Agents: `.snow/agents/` (project discovery; no class-2 pull prelude)
    * Hooks: `.snow/hooks/` emit additionalContext JSON (session/user/sub-agent)
    *
-   * hasHooks=true: SessionStart injects context -> trellis-start is filtered out.
+   * hasHooks=true: SessionStart injects context -> tl-start is filtered out.
    * hasPythonHooks=true: ships write-trellis-context.py under .snow/hooks/.
    * Primary agent path is `.snow/agents/*.md` only (no legacy JSON fragment).
    *
@@ -649,7 +641,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/trellis-",
+      cmdRefPrefix: "/",
       executorAI: "Bash scripts or Agent calls",
       userActionLabel: "Skills",
       agentCapable: true,

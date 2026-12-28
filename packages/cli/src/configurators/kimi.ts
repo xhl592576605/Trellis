@@ -13,13 +13,13 @@ import {
 
 /**
  * Command templates that become user-invocable Kimi skills
- * (`/skill:trellis-<name>`). Kimi has no slash-command mechanism besides
+ * (`/skill:tl-<name>`). Kimi has no slash-command mechanism besides
  * skills, so the session-boundary commands are delivered as SKILL.md files.
  */
 const KIMI_COMMAND_SKILL_NAMES = new Set([
-  "trellis-start",
-  "trellis-continue",
-  "trellis-finish-work",
+  "tl-start",
+  "tl-continue",
+  "tl-finish-work",
 ]);
 
 /** Session-boundary commands resolved as Kimi skills (Kimi-private root, so

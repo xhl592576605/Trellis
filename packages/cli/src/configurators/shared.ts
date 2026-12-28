@@ -151,11 +151,7 @@ export function resolvePlaceholders(
 
   // Simple substitutions
   result = result.replace(RE_CMD_REF, (_match, name: string) => {
-    const syntax = context.cmdRefPrefix.replace(
-      /(?:desktop-)?trellis[:-]$/,
-      "",
-    );
-    return syntax + "tl-" + name;
+    return context.cmdRefPrefix + "tl-" + name;
   });
   result = result.replace(RE_EXECUTOR_AI, context.executorAI);
   result = result.replace(RE_USER_ACTION_LABEL, context.userActionLabel);
@@ -201,8 +197,8 @@ export function resolvePlaceholders(
  * `{{CLI_FLAG}}`, `{{EXECUTOR_AI}}`, `{{USER_ACTION_LABEL}}`, conditionals,
  * and `{{PYTHON_CMD}}` are still resolved from the platform context. The
  * shared skills do not use those placeholders, so they remain platform-
- * neutral. Codex-only skill files (e.g. `trellis-continue/SKILL.md`,
- * `trellis-finish-work/SKILL.md` written via `resolveAllAsSkillsNeutral`) DO
+ * neutral. Codex-only skill files (e.g. `tl-continue/SKILL.md`,
+ * `tl-finish-work/SKILL.md` written via `resolveAllAsSkillsNeutral`) DO
  * use `{{CLI_FLAG}}` / `{{PYTHON_CMD}}` and resolve to Codex-correct values
  * — no other platform writes those files, so byte-identity is not required.
  */
@@ -283,8 +279,8 @@ export function wrapWithSkillFrontmatter(
   name: string,
   content: string,
 ): string {
-  // Look up description by base name (without trellis- prefix)
-  const baseName = name.replace(/^(?:trellis|tl)-/, "");
+  // Look up description by base name (without tl- prefix)
+  const baseName = name.replace(/^tl-/, "");
   const description = SKILL_DESCRIPTIONS[baseName];
   if (!description) {
     throw new Error(
@@ -310,7 +306,7 @@ export function wrapWithCommandFrontmatter(
   name: string,
   content: string,
 ): string {
-  const baseName = name.replace(/^(?:trellis|tl)-/, "");
+  const baseName = name.replace(/^tl-/, "");
   const description = COMMAND_DESCRIPTIONS[baseName];
   if (!description) {
     throw new Error(
@@ -341,7 +337,7 @@ const COMMAND_ARGUMENT_HINTS: Record<string, string> = {
  * because OMP's frontmatter replaces its role.
  */
 export function wrapWithOmpFrontmatter(name: string, content: string): string {
-  const baseName = name.replace(/^(?:trellis|tl)-/, "");
+  const baseName = name.replace(/^tl-/, "");
   const description = COMMAND_DESCRIPTIONS[baseName];
   if (!description) {
     throw new Error(
@@ -396,7 +392,7 @@ export interface ResolvedTemplate {
 
 /** A resolved file inside a multi-file skill directory. */
 export interface ResolvedSkillFile {
-  /** POSIX path relative to the skills root, e.g. "trellis-meta/SKILL.md" */
+  /** POSIX path relative to the skills root, e.g. "tl-meta/SKILL.md" */
   relativePath: string;
   content: string;
 }
@@ -412,7 +408,7 @@ export interface ResolvedSkillFile {
  *
  * `agentCapable && !hasHooks` platforms (Codex, ZCode, OpenCode, Reasonix, Grok)
  * have no such hook (or use an out-of-band plugin), so they need the
- * user-invocable `trellis-start` skill / `start.md` command as fallback.
+ * user-invocable `tl-start` skill / `start.md` command as fallback.
  * Snow is class-1 (`hasHooks: true`) with auto inject + project agents.
  * Agent-less platforms (Kilo, Antigravity, Devin) also keep `start` since
  * they rely entirely on user-triggered workflows.
@@ -428,7 +424,7 @@ function filterCommands(
 }
 
 /**
- * Resolve ALL templates as skills with trellis- prefix.
+ * Resolve ALL templates as skills with tl- prefix.
  * Used by skill-only platforms (Kiro, Qoder, Codex) where everything is a skill.
  *
  * `start` is filtered out on agent-capable platforms — the session-start hook
@@ -440,9 +436,9 @@ export function resolveAllAsSkills(ctx: TemplateContext): ResolvedTemplate[] {
     ...getSkillTemplates(),
   ];
   return templates.map((tmpl) => ({
-    name: `trellis-${tmpl.name}`,
+    name: `tl-${tmpl.name}`,
     content: wrapWithSkillFrontmatter(
-      `trellis-${tmpl.name}`,
+      `tl-${tmpl.name}`,
       resolvePlaceholders(tmpl.content, ctx),
     ),
   }));
@@ -462,14 +458,14 @@ export function resolveCommands(ctx: TemplateContext): ResolvedTemplate[] {
 }
 
 /**
- * Resolve the auto-triggered skill templates from `common/skills/` with trellis- prefix + SKILL.md frontmatter.
+ * Resolve the auto-triggered skill templates from `common/skills/` with tl- prefix + SKILL.md frontmatter.
  * Used by "both" platforms for the auto-triggered skills.
  */
 export function resolveSkills(ctx: TemplateContext): ResolvedTemplate[] {
   return getSkillTemplates().map((tmpl) => ({
-    name: `trellis-${tmpl.name}`,
+    name: `tl-${tmpl.name}`,
     content: wrapWithSkillFrontmatter(
-      `trellis-${tmpl.name}`,
+      `tl-${tmpl.name}`,
       resolvePlaceholders(tmpl.content, ctx),
     ),
   }));
@@ -484,9 +480,9 @@ export function resolveSkills(ctx: TemplateContext): ResolvedTemplate[] {
  */
 export function resolveSkillsNeutral(ctx: TemplateContext): ResolvedTemplate[] {
   return getSkillTemplates().map((tmpl) => ({
-    name: `trellis-${tmpl.name}`,
+    name: `tl-${tmpl.name}`,
     content: wrapWithSkillFrontmatter(
-      `trellis-${tmpl.name}`,
+      `tl-${tmpl.name}`,
       resolvePlaceholdersNeutral(tmpl.content, ctx),
     ),
   }));
@@ -507,9 +503,9 @@ export function resolveAllAsSkillsNeutral(
     ...getSkillTemplates(),
   ];
   return templates.map((tmpl) => ({
-    name: `trellis-${tmpl.name}`,
+    name: `tl-${tmpl.name}`,
     content: wrapWithSkillFrontmatter(
-      `trellis-${tmpl.name}`,
+      `tl-${tmpl.name}`,
       resolvePlaceholdersNeutral(tmpl.content, ctx),
     ),
   }));
@@ -563,107 +559,50 @@ export function collectSkillTemplates(
 // silently stops managing a file (manifests/0.5.7.json).
 // ---------------------------------------------------------------------------
 
-// Keep resource paths and customizations anchored at the original skill.
-// Command hosts consume the rendered native format (including argument tokens).
-function addShortEntries(files: Map<string, string>, cwd: string): void {
+// Never adopt a custom short entry or write through a symlink, even in force
+// mode. A blocked skill also owns its resource directory.
+function protectOccupiedEntries(files: Map<string, string>, cwd: string): void {
   let hashes: ReturnType<typeof loadHashes> | undefined;
-  const occupied = new Map<string, string>();
-  function add(alias: string, content: string, original: string): void {
-    const target = path.join(cwd, alias);
-    let dir = cwd;
-    const blocked = alias
-      .split("/")
-      .slice(0, -1)
-      .some((part) => {
-        dir = path.join(dir, part);
-        const info = fs.lstatSync(dir, { throwIfNoEntry: false });
-        return info && !info.isDirectory();
-      });
-    const stat = blocked
-      ? undefined
-      : fs.lstatSync(target, { throwIfNoEntry: false });
-    if (
-      blocked ||
-      stat ||
-      (alias.endsWith("/SKILL.md") && fs.existsSync(dir))
-    ) {
-      const existing = stat?.isFile()
-        ? fs.readFileSync(target, "utf8")
-        : undefined;
-      if (
-        existing === undefined ||
-        (existing !== content &&
-          (hashes ??= loadHashes(cwd))[alias] !== computeHash(existing))
-      ) {
-        const skill = alias.endsWith("/SKILL.md");
-        const name = skill
-          ? path.basename(path.dirname(alias))
-          : path.basename(alias).split(".")[0];
-        const legacy = skill
-          ? path.basename(path.dirname(original))
-          : original
-              .slice(path.dirname(alias).length + 1)
-              .split(".")[0]
-              .replace("/", ":");
-        occupied.set(name, legacy);
-        console.warn(
-          "Trellis preserved occupied entry " +
-            alias +
-            ". Use " +
-            original +
-            ".",
-        );
-        return;
+  const blocked = new Set<string>();
+  for (const [file, content] of files) {
+    const skill = file.match(/^(.*\/skills\/tl-[^/]+)\//)?.[1];
+    if (!skill && !/\/(commands|workflows|prompts)\/tl-/.test(file)) continue;
+    const target = path.join(cwd, file);
+    const parts = file.split("/");
+    let current = cwd;
+    for (const part of parts) {
+      current = path.join(current, part);
+      const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+      if (!stat) {
+        if (
+          skill &&
+          file.endsWith("/SKILL.md") &&
+          fs.existsSync(path.join(cwd, skill))
+        ) {
+          blocked.add(skill);
+        }
+        break;
       }
+      if (current === target && stat.isFile()) {
+        const existing = fs.readFileSync(current, "utf8");
+        if (
+          existing === content ||
+          (hashes ??= loadHashes(cwd))[file] === computeHash(existing)
+        )
+          break;
+      } else if (current !== target && stat.isDirectory()) continue;
+      blocked.add(skill ?? file);
+      break;
     }
-    files.set(alias, content);
   }
-  for (const [file, content] of [...files]) {
-    const skill = file.match(/^(.*\/skills\/)trellis-([\w-]+)\/SKILL\.md$/);
-    if (skill) {
-      const name = "tl-" + skill[2];
-      const header = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1];
-      if (!header) throw new Error("Missing skill metadata in " + file);
-      const metadata = header.replace(/^name:.*$/m, "name: " + name);
-      add(
-        skill[1] + name + "/SKILL.md",
-        "---\n" +
-          metadata +
-          "\n---\n\n<!-- trellis:short-alias -->\n" +
-          "Read ../trellis-" +
-          skill[2] +
-          "/SKILL.md relative to this skill directory. " +
-          "Follow that file once with the original request and arguments. Resolve its references from its own directory. " +
-          "If unavailable, report the missing file and stop.\n",
-        file,
-      );
-      continue;
-    }
-    const cmd = file.match(
-      /^(.*\/(?:commands|workflows|prompts)\/)(?:trellis[/-])?([\w-]+)(\.(?:prompt\.md|md|json|toml))$/,
+  for (const entry of blocked) {
+    console.warn(
+      "Trellis preserved occupied entry " +
+        entry +
+        ". Resolve the conflict and run trellis update.",
     );
-    if (!cmd || cmd[2].startsWith("tl-")) continue;
-    const name = "tl-" + cmd[2];
-    const alias = cmd[1] + name + cmd[3];
-    const body = content.replace(
-      /^(---\r?\n(?:[^\n]*\n)*?name:)[^\n]*/,
-      "$1 " + name,
-    );
-    add(alias, body, file);
-  }
-  // Keep routing instructions away from user-owned IDs. Leave file paths,
-  // metadata and the contents of the user's own files alone.
-  if (occupied.size) {
-    for (const [file, body] of files) {
-      if (!/\/(skills|commands|prompts|workflows)\//.test(file)) continue;
-      files.set(
-        file,
-        body.replace(
-          /([`/$])(tl-[\w-]+)(?=[`\s.,)]|$)/g,
-          (match, prefix: string, name: string) =>
-            occupied.has(name) ? prefix + occupied.get(name) : match,
-        ),
-      );
+    for (const file of files.keys()) {
+      if (file === entry || file.startsWith(entry + "/")) files.delete(file);
     }
   }
 }
@@ -716,7 +655,7 @@ export function renderTemplateMap(
     }
     rendered.set(relPath, text);
   }
-  addShortEntries(rendered, cwd);
+  protectOccupiedEntries(rendered, cwd);
   return rendered;
 }
 

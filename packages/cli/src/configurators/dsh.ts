@@ -11,8 +11,8 @@
  *   resolver so the files stay byte-identical to Codex/Gemini/Pi/Kimi
  *   writes into the same shared root.
  * - `.dsh/skills/` — dsh-private user-invocable entry skills
- *   (`trellis-start` / `trellis-continue` / `trellis-finish-work`),
- *   platform-resolved (`--platform dsh`, `trellis-<name>` skill refs), in
+ *   (`tl-start` / `tl-continue` / `tl-finish-work`),
+ *   platform-resolved (`--platform dsh`, `tl-<name>` skill refs), in
  *   dsh's own highest-rank project skill root.
  * - `.dsh/DSH.md` — operator guide; also gives the platform a
  *   configDir-owned tracked file so `trellis platforms` / `uninstall`
@@ -34,14 +34,14 @@ import {
 
 /**
  * Command templates that become user-invocable dsh skills
- * (`trellis-start` / `trellis-continue` / `trellis-finish-work`). dsh has
+ * (`tl-start` / `tl-continue` / `tl-finish-work`). dsh has
  * no slash-command palette, so the session-boundary commands are delivered
  * as SKILL.md files in `.dsh/skills/`.
  */
 const DSH_COMMAND_SKILL_NAMES = new Set([
-  "trellis-start",
-  "trellis-continue",
-  "trellis-finish-work",
+  "tl-start",
+  "tl-continue",
+  "tl-finish-work",
 ]);
 
 /** Session-boundary commands resolved as dsh skills (dsh-private root, so

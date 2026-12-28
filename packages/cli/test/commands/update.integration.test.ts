@@ -258,14 +258,15 @@ describe("update() integration", () => {
   });
 
   it.each(["pi", "codex"] as const)(
-    "installs trellis-feature-doc on init and update for %s",
+    "installs tl-feature-doc on init and update for %s",
     async (platform) => {
       await init({ yes: true, force: true, [platform]: true });
-      const file = ".agents/skills/trellis-feature-doc/SKILL.md";
+      const file = ".agents/skills/tl-feature-doc/SKILL.md";
       const installed = readProjectFile(file);
-      expect(installed).toContain("name: trellis-feature-doc");
+      expect(installed).toContain("name: tl-feature-doc");
 
       fs.unlinkSync(projectFile(file));
+      fs.rmdirSync(path.dirname(projectFile(file)));
       const hashes = removeHashEntry(readHashesV2(hashFilePath()), file);
       writeHashesV2(hashFilePath(), hashes);
 
@@ -277,9 +278,9 @@ describe("update() integration", () => {
   it("installs the ledger prompt, skill and source guide on a pre-ledger Pi project", async () => {
     await init({ yes: true, force: true, pi: true });
     const files = [
-      ".pi/prompts/trellis-ledger.md",
-      ".agents/skills/trellis-ledger/SKILL.md",
-      ".agents/skills/trellis-ledger/references/fetch-script.md",
+      ".pi/prompts/tl-ledger.md",
+      ".agents/skills/tl-ledger/SKILL.md",
+      ".agents/skills/tl-ledger/references/fetch-script.md",
     ];
     const installed = files.map(readProjectFile);
     let hashes = readHashesV2(hashFilePath());
@@ -287,6 +288,8 @@ describe("update() integration", () => {
       fs.unlinkSync(projectFile(file));
       hashes = removeHashEntry(hashes, file);
     }
+    fs.rmdirSync(projectFile(".agents/skills/tl-ledger/references"));
+    fs.rmdirSync(projectFile(".agents/skills/tl-ledger"));
     writeHashesV2(hashFilePath(), hashes);
 
     await update({ yes: true });
@@ -295,12 +298,12 @@ describe("update() integration", () => {
     expect(
       fs
         .readdirSync(projectFile(".agents/skills"))
-        .filter((name) => name.startsWith("trellis-ledger")),
-    ).toEqual(["trellis-ledger"]);
+        .filter((name) => name.startsWith("tl-ledger")),
+    ).toEqual(["tl-ledger"]);
   });
 
   it("#1b current OpenCode templates are not classified as deprecated", async () => {
-    const startPath = ".opencode/commands/trellis/start.md";
+    const startPath = ".opencode/commands/tl-start.md";
     await init({ yes: true, force: true, opencode: true });
     expect(fs.existsSync(projectFile(startPath))).toBe(true);
 
@@ -313,24 +316,24 @@ describe("update() integration", () => {
   it("[issue-zcode-codex-upgrade] zcode private skills do not trigger legacy Codex backfill", async () => {
     await init({ yes: true, force: true, zcode: true });
 
-    expect(fs.existsSync(projectFile(".zcode/commands/trellis/start.md"))).toBe(
+    expect(fs.existsSync(projectFile(".zcode/commands/tl-start.md"))).toBe(
       false,
     );
     expect(
-      fs.existsSync(projectFile(".zcode/skills/trellis-start/SKILL.md")),
+      fs.existsSync(projectFile(".zcode/skills/tl-start/SKILL.md")),
     ).toBe(false);
     expect(
-      fs.existsSync(projectFile(".zcode/skills/trellis-check/SKILL.md")),
+      fs.existsSync(projectFile(".zcode/skills/tl-check/SKILL.md")),
     ).toBe(true);
     expect(
       fs.existsSync(projectFile(".zcode/agents/trellis-research.md")),
     ).toBe(false);
     expect(
-      fs.existsSync(projectFile(".agents/skills/trellis-start/SKILL.md")),
+      fs.existsSync(projectFile(".agents/skills/tl-start/SKILL.md")),
     ).toBe(false);
     expect(fs.existsSync(projectFile(".agents/skills"))).toBe(false);
     expect(
-      fs.existsSync(projectFile(".agents/skills/trellis-continue/SKILL.md")),
+      fs.existsSync(projectFile(".agents/skills/tl-continue/SKILL.md")),
     ).toBe(false);
 
     await update({});
@@ -339,10 +342,10 @@ describe("update() integration", () => {
     expect(logOutput).not.toContain("Legacy Codex detected");
     expect(fs.existsSync(projectFile(".codex"))).toBe(false);
     expect(
-      fs.existsSync(projectFile(".zcode/skills/trellis-start/SKILL.md")),
+      fs.existsSync(projectFile(".zcode/skills/tl-start/SKILL.md")),
     ).toBe(false);
     expect(
-      fs.existsSync(projectFile(".zcode/skills/trellis-check/SKILL.md")),
+      fs.existsSync(projectFile(".zcode/skills/tl-check/SKILL.md")),
     ).toBe(true);
     expect(
       fs.existsSync(projectFile(".zcode/agents/trellis-research.md")),
@@ -430,7 +433,7 @@ describe("update() integration", () => {
     // `.agents/skills/` now holds the correct, neutral, current-version
     // content (written by both Codex and current Pi in current code).
     const neutralContent = readProjectFile(
-      ".agents/skills/trellis-update-spec/SKILL.md",
+      ".agents/skills/tl-update-spec/SKILL.md",
     );
 
     // Fabricate the pre-fix `.pi/skills/` leftover with Pi-flavored bytes
@@ -443,7 +446,7 @@ describe("update() integration", () => {
     );
 
     const legacyContent = legacyPiSkillFiles.get(
-      ".pi/skills/trellis-update-spec/SKILL.md",
+      ".pi/skills/tl-update-spec/SKILL.md",
     );
     expect(legacyContent).toBeDefined();
     // Sanity: the Pi-flavored bytes actually differ from the shared neutral
@@ -458,11 +461,11 @@ describe("update() integration", () => {
     }
     writeHashesV2(hashFilePath(), hashes);
 
-    expect(fs.existsSync(projectFile(".pi/skills/trellis-update-spec"))).toBe(
+    expect(fs.existsSync(projectFile(".pi/skills/tl-update-spec"))).toBe(
       true,
     );
     expect(
-      fs.existsSync(projectFile(".agents/skills/trellis-update-spec")),
+      fs.existsSync(projectFile(".agents/skills/tl-update-spec")),
     ).toBe(true);
 
     // Build the current-version templates map for `.agents/skills/` the way
@@ -488,13 +491,13 @@ describe("update() integration", () => {
       to: ".agents/skills",
     };
     const finalHashes = readHashesV2(hashFilePath());
-    const source = ".pi/skills/trellis-update-spec/SKILL.md";
+    const source = ".pi/skills/tl-update-spec/SKILL.md";
     writeProjectFile(source, "user customization");
     const protectedFiles = classifyMigrations([migrationItem], tmpDir, finalHashes, currentTemplates);
     expect(protectedFiles.conflict).toEqual([migrationItem]);
     await executeMigrations(protectedFiles, tmpDir, { force: true }, currentTemplates);
     expect(readProjectFile(source)).toBe("user customization");
-    expect(readProjectFile(".agents/skills/trellis-update-spec/SKILL.md")).toBe(neutralContent);
+    expect(readProjectFile(".agents/skills/tl-update-spec/SKILL.md")).toBe(neutralContent);
     writeProjectFile(source, legacyContent ?? "");
     if (process.platform !== "win32") {
       const linked = projectFile(".pi/skills/personal");
@@ -529,7 +532,7 @@ describe("update() integration", () => {
 
     // `.agents/skills/` must end up with the correct, current, neutral
     // content — not the stale Pi-flavored bytes from the deleted legacy dir.
-    expect(readProjectFile(".agents/skills/trellis-update-spec/SKILL.md")).toBe(
+    expect(readProjectFile(".agents/skills/tl-update-spec/SKILL.md")).toBe(
       neutralContent,
     );
   });
@@ -574,6 +577,92 @@ describe("update() integration", () => {
 
     // File should NOT be re-created (user deleted it, hash still exists)
     expect(fs.existsSync(target)).toBe(false);
+  });
+
+  it("replaces forwarding stubs and retires only verified legacy entries", async () => {
+    await init({ yes: true, force: true, pi: true });
+    const root = ".agents/skills/";
+    const short = root + "tl-check/SKILL.md";
+    const legacy = root + "trellis-check/SKILL.md";
+    const custom = root + "trellis-brainstorm/SKILL.md";
+    const resource = root + "trellis-meta/references/local-architecture/overview.md";
+    const prompt = ".pi/prompts/trellis-start.md";
+    const expected = readProjectFile(short);
+    const stub = "<!-- trellis:short-alias -->\nRead ../trellis-check/SKILL.md\n";
+    const target = resource.replace("trellis-meta", "tl-meta");
+    const body = readProjectFile(target);
+    const hashes = readHashesV2(hashFilePath());
+    writeHashesV2(hashFilePath(), removeHashEntry(hashes, target) as Record<string, string>);
+    fs.unlinkSync(projectFile(target));
+    stageVersionedUpgradeProject({
+      fromVersion: VERSION,
+      pristineTemplates: {
+        [short]: stub,
+        [legacy]: expected.replace("name: tl-check", "name: trellis-check"),
+        [custom]: "Original",
+        [prompt]: readProjectFile(".pi/prompts/tl-start.md"),
+        [resource]: body,
+        [root + "trellis-meta/SKILL.md"]: "Original meta",
+      },
+      userModifiedTemplates: { [custom]: "Custom instructions" },
+    });
+    await update({ dryRun: true });
+    expect(readProjectFile(short)).toBe(stub);
+    expect(fs.existsSync(projectFile(legacy))).toBe(true);
+    for (let i = 0; i < 2; i++) {
+      await update({ skipAll: true });
+      expect(readProjectFile(short)).toBe(expected);
+      expect(readProjectFile(target)).toBe(body);
+      expect(readProjectFile(custom)).toBe("Custom instructions");
+      for (const file of [legacy, resource, prompt]) {
+        expect(fs.existsSync(projectFile(file))).toBe(false);
+        expect(readHashesV2(hashFilePath())[file]).toBeUndefined();
+      }
+    }
+  });
+
+  it("preserves occupied short IDs, tracked deletions and unknown legacy files", async () => {
+    await init({ yes: true, force: true, pi: true });
+    const root = ".agents/skills/";
+    const old = root + "trellis-check/SKILL.md";
+    const occupied = root + "tl-check/SKILL.md";
+    const deleted = root + "tl-update-spec/SKILL.md";
+    const unknown = root + "trellis-channel/SKILL.md";
+    stageVersionedUpgradeProject({
+      fromVersion: VERSION,
+      pristineTemplates: { [old]: "original" },
+      userModifiedTemplates: { [occupied]: "private", [unknown]: "untracked" },
+    });
+    fs.unlinkSync(projectFile(deleted));
+    await update({ force: true });
+    expect(readProjectFile(occupied)).toBe("private");
+    expect(readProjectFile(old)).toBe("original");
+    expect(readProjectFile(unknown)).toBe("untracked");
+    expect(fs.existsSync(projectFile(deleted))).toBe(false);
+  });
+
+  it("keeps skipped entries, customized resource trees and linked legacy files", async () => {
+    await init({ yes: true, force: true, pi: true });
+    const meta = ".agents/skills/trellis-meta/";
+    const resource = meta + "references/local-architecture/overview.md";
+    const prompt = ".pi/prompts/trellis-start.md";
+    const linked = ".agents/skills/trellis-check/SKILL.md";
+    stageVersionedUpgradeProject({
+      fromVersion: VERSION,
+      pristineTemplates: { [meta + "SKILL.md"]: "meta", [resource]: "guide", [prompt]: "start", [linked]: "check" },
+      userModifiedTemplates: { [resource]: "my guide" },
+    });
+    writeProjectFile(".trellis/config.yaml", "update:\n  skip:\n    - " + prompt + "\n");
+    if (process.platform !== "win32") {
+      fs.unlinkSync(projectFile(linked));
+      writeProjectFile("personal.md", "check");
+      fs.symlinkSync(projectFile("personal.md"), projectFile(linked));
+    }
+    await update({ skipAll: true });
+    expect(readProjectFile(meta + "SKILL.md")).toBe("meta");
+    expect(readProjectFile(resource)).toBe("my guide");
+    expect(readProjectFile(prompt)).toBe("start");
+    if (process.platform !== "win32") expect(fs.lstatSync(projectFile(linked)).isSymbolicLink()).toBe(true);
   });
 
   it("#4 auto-updates file when template changed but user did not modify", async () => {
@@ -1638,7 +1727,7 @@ describe("update() integration", () => {
     );
     expect(fs.existsSync(manifest)).toBe(true);
     expect(
-      fs.existsSync(projectFile(".agents/skills/trellis-check/SKILL.md")),
+      fs.existsSync(projectFile(".agents/skills/tl-check/SKILL.md")),
     ).toBe(true);
   });
 

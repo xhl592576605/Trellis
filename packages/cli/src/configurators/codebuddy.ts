@@ -8,15 +8,15 @@ import { getSettingsTemplate } from "../templates/codebuddy/index.js";
 
 /**
  * The CodeBuddy file set — written at init and diffed by `trellis update`.
- * - commands/trellis/ — start + finish-work as slash commands
- * - skills/trellis-{name}/SKILL.md — auto-triggered skills from `common/skills/`
+ * - commands/tl- — start + finish-work as slash commands
+ * - skills/tl-{name}/SKILL.md — auto-triggered skills from `common/skills/`
  * - hooks/*.py — shared hook scripts
  * - settings.json — hook configuration
  */
 export function collectCodebuddyTemplates(): Map<string, string> {
   const files = collectBothTemplates(
     AI_TOOLS.codebuddy.templateContext,
-    (n) => `.codebuddy/commands/trellis/${n}.md`,
+    (n) => `.codebuddy/commands/tl-${n}.md`,
     ".codebuddy/skills",
   );
   for (const [k, v] of collectSharedHooks(".codebuddy/hooks", "codebuddy")) {

@@ -15,6 +15,10 @@ import {
 import { runStorageMigration, isLegacyLayout } from "./storage-migration.js";
 import { withStorageUpdate } from "../utils/storage-update.js";
 import { crossesStorageMigration } from "../migrations/index.js";
+import {
+  planLegacyEntries,
+  retireLegacyEntries,
+} from "../utils/legacy-entries.js";
 import { writeFileAtomic } from "../utils/atomic-write.js";
 import type { AITool } from "../types/ai-tools.js";
 import { VERSION, PACKAGE_NAME } from "../constants/version.js";
@@ -750,7 +754,12 @@ function needsCodexUpgrade(cwd: string): boolean {
       continue;
     }
     const platformFiles = collectPlatformTemplates(platformId);
-    if (platformFiles && legacyMarkers.some((key) => platformFiles.has(key))) {
+    if (
+      platformFiles &&
+      legacyMarkers.some((key) =>
+        platformFiles.has(key.replace("/trellis-", "/tl-")),
+      )
+    ) {
       return false;
     }
   }
@@ -2554,6 +2563,11 @@ async function updateTemplates(options: UpdateOptions): Promise<void> {
   }
 
   // Analyze changes (pass hashes for modification detection)
+  const legacyEntries = planLegacyEntries(cwd, templates, hashes, skipPaths);
+  if (legacyEntries.length)
+    console.log(
+      `Retiring ${legacyEntries.length} legacy entries after verifying replacements.`,
+    );
   const changes = analyzeChanges(cwd, hashes, templates);
   const unchangedFileHashRepairs = collectUnchangedFileHashRepairs(
     changes,
@@ -2606,7 +2620,8 @@ async function updateTemplates(options: UpdateOptions): Promise<void> {
     changes.autoUpdateFiles.length === 0 &&
     (changes.changedFiles.length === 0 || skipOnly) &&
     !hasPendingMigrations &&
-    !hasSafeDeletes
+    !hasSafeDeletes &&
+    legacyEntries.length === 0
   ) {
     // The "already up to date" exit still has to repair the receipt: this is
     // exactly the clean tree where every file is `unchanged`, so it is the run
@@ -2912,6 +2927,8 @@ async function updateTemplates(options: UpdateOptions): Promise<void> {
   if (filesToHash.size > 0) {
     updateHashes(cwd, filesToHash);
   }
+
+  retireLegacyEntries(cwd, legacyEntries, templates, hashes);
 
   // Print summary
   console.log(chalk.cyan("\n--- Summary ---\n"));

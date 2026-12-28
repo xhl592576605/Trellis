@@ -14,7 +14,7 @@ trellis-wiki is a fork of [Trellis](https://github.com/mindfold-ai/Trellis) (AGP
 | Locator config | The code repository keeps a single `.treills.conf.json` locator plus per-platform wiring; a `.trellis` link remains for browsing only. |
 | Two Git repositories | Code commits stay in the checkout. The Wiki records task and journal commits during finish-work and memory commits after changes. |
 | Multi-platform wiring | The same workflow installs into Claude Code, Codex, Cursor, Pi, OpenCode, and more — run `trellis-wiki init --help` for the current platform list. |
-| Compatible commands | `trellis` and `tl` keep working, along with `/trellis:*` commands, skills, and `TRELLIS_*` environment variables. |
+| Commands | The terminal commands `trellis` and `tl` remain available. Use `tl-*` for skills and commands in AI tools. |
 
 ## Prerequisites
 
@@ -48,7 +48,7 @@ trellis-wiki init --pi --codex
 trellis-wiki init --pi --storage ~/my-wiki --project my-project
 ```
 
-For PI-Desktop, run `trellis-wiki init --pi-desktop`. Project skills live in `.pi-desktop/skills/` and refresh with `trellis update`. Install and authorize **Trellis Wiki (trellis-wiki)** to use `/desktop-trellis-start`. Query Desktop history with `trellis mem list --platform pi-desktop`.
+For PI-Desktop, run `trellis-wiki init --pi-desktop`. Project skills live in `.pi-desktop/skills/` and refresh with `trellis update`. Install and authorize **Trellis Wiki (trellis-wiki)** to use `/tl-start`. Query Desktop history with `trellis mem list --platform pi-desktop`.
 
 When available, verify the source of `trellis.project-loader` in the [PI-Desktop marketplace](https://plugins.aiuo.net/) and enable auto-update. CLI and GitHub packages are local installs. Open a newer package with the same ID to upgrade in place. Fully quit and reopen PI-Desktop after upgrading (`⌘Q` on macOS) to clear cached extensions. See the [plugin guide](plugins/pi-desktop/README.md).
 
@@ -72,7 +72,7 @@ Runtime resolution always reads `.treills.conf.json` first — the `.trellis` li
 
 1. Describe what you want in natural language; the AI plans the task with you (one question at a time) and writes a PRD into the store.
 2. Implementation and quality checks run against your specs, lint, type-check, and tests.
-3. Finish with `/trellis:finish-work`: the task is archived and the journal is committed — in the **storage** repository, scoped to this task. Code changes are committed in your code repository as usual.
+3. Finish with `/tl-finish-work`: the task is archived and the journal is committed — in the **storage** repository, scoped to this task. Code changes are committed in your code repository as usual.
 
 ## Agent project memory
 
@@ -86,9 +86,9 @@ trellis memory search --text "session ID"
 
 Replace `qwen2.5:7b` with a model available at your OpenAI-compatible endpoint, or select `--provider anthropic`. A remote endpoint requires `--allow-remote`. Use `--api-key-env <name>` to supply a credential from the process environment. The observer uses the configured model independently of the main session. Install or update the project hooks and restart the host to enable automatic checkpoints in Claude Code, Codex, Pi, and OpenCode. Memory is enabled by default for every host attached to the Wiki. `trellis memory disable` stops extraction and startup context for the whole Wiki. `trellis memory enable` restores both. Existing notes can still be opened with `memory search` and `memory show`. Once enabled and a model is configured, eligible sessions are distilled automatically. Trellis saves reusable, source-linked observations and creates or refreshes `MEMORY.md` when it publishes a new note. Routine activity and checkpoints with zero useful observations leave the project memory untouched. Use `--no-auto-publish` on a model profile to require manual review. Memory writes make a scoped local commit when the Wiki is a Git repository. `trellis memory commit` records the current project’s existing memory files and retries after a failed commit. Use `trellis memory pause` to pause automatic distillation and `trellis memory remember --title <title> --body <markdown>` to save a note directly.
 
-In Pi, `/trellis-memory-model` opens a model picker with a follow-current-session option. The first save option writes `memory-models.yaml` at the wiki root. The project option writes an override in the current project's wiki directory. Pi uses the selected provider through its existing login. In Claude Code and OpenCode, run `/trellis-memory-model` for guided API model configuration. In Codex, invoke `$trellis-memory-model` or choose it from `/skills`. The CLI equivalent is `memory configure --host` with the host name and `--project` for an override. Use `memory status` to see the switch, project language, and effective model for each host. To fix the output language, set `memory.language` to `zh-CN` or `en` in the project Wiki’s `config.yaml`. The default is `auto`.
+In Pi, `/tl-memory-model` opens a model picker with a follow-current-session option. The first save option writes `memory-models.yaml` at the wiki root. The project option writes an override in the current project's wiki directory. Pi uses the selected provider through its existing login. In Claude Code and OpenCode, run `/tl-memory-model` for guided API model configuration. In Codex, invoke `$tl-memory-model` or choose it from `/skills`. The CLI equivalent is `memory configure --host` with the host name and `--project` for an override. Use `memory status` to see the switch, project language, and effective model for each host. To fix the output language, set `memory.language` to `zh-CN` or `en` in the project Wiki’s `config.yaml`. The default is `auto`.
 
-In Pi, use `/trellis-memory session ID` to search or `/trellis-memory show <id>` to read a result and its source. Without arguments, the command lists the five most recent published memories. It reads the local wiki without a model call. The bundled `trellis-memory` skill gives agents on other hosts the same lookup workflow.
+In Pi, use `/tl-memory session ID` to search or `/tl-memory show <id>` to read a result and its source. Without arguments, the command lists the five most recent published memories. It reads the local wiki without a model call. The bundled `tl-memory` skill gives agents on other hosts the same lookup workflow.
 
 ## Switch from @mindfoldhq/trellis
 
@@ -119,7 +119,7 @@ Projects already on the external store need no re-migration — just run `trelli
 ## Compatibility notes
 
 - Commands: `trellis-wiki` (primary), `trellis` and `tl` (aliases) run the same CLI.
-- AI surface: `/trellis:*` slash commands, `trellis-*` skills, `TRELLIS_*` environment variables, and the `.trellis` browse path are unchanged.
+- Starting with 0.11.0, use `tl-check` and `/tl-continue`. Update saved prompts and scripts that use the old names. Run `trellis update` to install the full skills and remove verified old copies. Resolve any custom file conflicts reported by the CLI. For PI-Desktop, install plugin 0.1.14 and restart the app.
 - SDK consumers: the core package is now `trellis-wiki-core`. Update your dependency and imports:
 
 ```ts
@@ -159,7 +159,7 @@ Publishing is CI-only (core first, then CLI, one version per git tag); see `.tre
 ## Roadmap (TODO)
 
 - [ ] **Detailed UI development**: a web UI on top of the local data — task board with status/owner views, channel thread list with event timelines, mem recall browsing, and update/migration status panels. Read-only local mode first; no cloud service.
-- [ ] **Bug handling workflow**: a standard loop from report → reproduce → locate (mem / channel logs) → fix → regression test → spec capture (`trellis-break-loop`), plus issue triage expectations for this fork.
+- [ ] **Bug handling workflow**: a standard loop from report → reproduce → locate (mem / channel logs) → fix → regression test → spec capture (`tl-break-loop`), plus issue triage expectations for this fork.
 
 ## Source and license
 

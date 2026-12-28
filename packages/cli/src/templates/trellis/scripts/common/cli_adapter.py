@@ -62,6 +62,10 @@ Platform = Literal[
     "omp",
     "grok",
     "kimi",
+    "dsh",
+    "reasonix",
+    "snow",
+    "zcode",
 ]
 
 
@@ -146,6 +150,8 @@ class CLIAdapter:
             return ".grok"
         elif self.platform == "kimi":
             return ".kimi-code"
+        elif self.platform in ("dsh", "reasonix", "snow", "zcode"):
+            return "." + self.platform
         else:
             return ".claude"
 
@@ -176,146 +182,31 @@ class CLIAdapter:
         return self.get_config_dir(project_root) / "agents" / f"{mapped_name}.md"
 
     def get_commands_path(self, project_root: Path, *parts: str) -> Path:
-        """Get path to commands directory or specific command file.
-
-        Args:
-            project_root: Project root directory
-            *parts: Additional path parts (e.g., 'trellis', 'finish-work.md')
-
-        Returns:
-            Path to commands directory or file
-
-        Note:
-            Cursor uses prefix naming: .cursor/commands/trellis-<name>.md
-            Antigravity uses workflow directory: .agent/workflows/<name>.md
-            Devin uses workflow directory: .devin/workflows/trellis-<name>.md
-            Copilot uses prompt files: .github/prompts/<name>.prompt.md
-            Pi uses prompt templates: .pi/prompts/trellis-<name>.md
-            Claude/OpenCode use subdirectory: .claude/commands/trellis/<name>.md
-        """
-        if self.platform == "pi":
-            prompts_dir = self.get_config_dir(project_root) / "prompts"
-            if not parts:
-                return prompts_dir
-            if len(parts) >= 2 and parts[0] == "trellis":
-                filename = parts[-1]
-                if filename.endswith(".md"):
-                    filename = filename[:-3]
-                return prompts_dir / f"trellis-{filename}.md"
-            return prompts_dir / Path(*parts)
-        # OMP and Grok: flat slash commands under .{platform}/commands/trellis-<name>.md
-        if self.platform in ("omp", "grok"):
-            commands_dir = self.get_config_dir(project_root) / "commands"
-            if not parts:
-                return commands_dir
-            if len(parts) >= 2 and parts[0] == "trellis":
-                filename = parts[-1]
-                if filename.endswith(".md"):
-                    filename = filename[:-3]
-                return commands_dir / f"trellis-{filename}.md"
-            return commands_dir / Path(*parts)
-
-        # Kimi: commands are skills under .kimi-code/skills/trellis-<name>/SKILL.md
-        if self.platform == "kimi":
-            skills_dir = self.get_config_dir(project_root) / "skills"
-            if not parts:
-                return skills_dir
-            if len(parts) >= 2 and parts[0] == "trellis":
-                filename = parts[-1]
-                if filename.endswith(".md"):
-                    filename = filename[:-3]
-                return skills_dir / f"trellis-{filename}" / "SKILL.md"
-            return skills_dir / Path(*parts)
-
-        if self.platform == "devin":
-            workflow_dir = self.get_config_dir(project_root) / "workflows"
-            if not parts:
-                return workflow_dir
-            if len(parts) >= 2 and parts[0] == "trellis":
-                filename = parts[-1]
-                return workflow_dir / f"trellis-{filename}"
-            return workflow_dir / Path(*parts)
-
-        if self.platform in ("antigravity", "kilo"):
-            workflow_dir = self.get_config_dir(project_root) / "workflows"
-            if not parts:
-                return workflow_dir
-            if len(parts) >= 2 and parts[0] == "trellis":
-                filename = parts[-1]
-                return workflow_dir / filename
-            return workflow_dir / Path(*parts)
-
-        if self.platform == "copilot":
-            prompts_dir = project_root / ".github" / "prompts"
-            if not parts:
-                return prompts_dir
-            if len(parts) >= 2 and parts[0] == "trellis":
-                filename = parts[-1]
-                if filename.endswith(".md"):
-                    filename = filename[:-3]
-                return prompts_dir / f"{filename}.prompt.md"
-            return prompts_dir / Path(*parts)
-
-        if not parts:
-            return self.get_config_dir(project_root) / "commands"
-
-        # Cursor uses prefix naming instead of subdirectory
-        if self.platform == "cursor" and len(parts) >= 2 and parts[0] == "trellis":
-            # Convert trellis/<name>.md to trellis-<name>.md
-            filename = parts[-1]
-            return (
-                self.get_config_dir(project_root) / "commands" / f"trellis-{filename}"
-            )
-
-        return self.get_config_dir(project_root) / "commands" / Path(*parts)
+        """Resolve a logical Trellis command or a native path under its root."""
+        if len(parts) == 2 and parts[0] == "trellis":
+            return project_root / self.get_trellis_command_path(parts[1].removesuffix(".md"))
+        if self.platform == "codex":
+            directory = project_root / ".agents" / "skills"
+        elif self.platform in ("kiro", "kimi", "pi-desktop", "dsh", "reasonix"):
+            directory = self.get_config_dir(project_root) / "skills"
+        elif self.platform == "copilot":
+            directory = project_root / ".github" / "prompts"
+        elif self.platform == "pi":
+            directory = self.get_config_dir(project_root) / "prompts"
+        elif self.platform in ("antigravity", "devin", "kilo"):
+            directory = self.get_config_dir(project_root) / "workflows"
+        else:
+            directory = self.get_config_dir(project_root) / "commands"
+        return directory.joinpath(*parts)
 
     def get_trellis_command_path(self, name: str) -> str:
-        """Get relative path to a trellis command file.
-
-        Args:
-            name: Command name without extension (e.g., 'finish-work', 'check')
-
-        Returns:
-            Relative path string for use in JSONL entries
-
-        Note:
-            Cursor: .cursor/commands/trellis-<name>.md
-            Codex: .agents/skills/trellis-<name>/SKILL.md
-            Kiro: .kiro/skills/trellis-<name>/SKILL.md
-            Gemini: .gemini/commands/trellis/<name>.toml
-            Antigravity: .agent/workflows/<name>.md
-            Devin: .devin/workflows/trellis-<name>.md
-            Pi: .pi/prompts/trellis-<name>.md
-            Others: .{platform}/commands/trellis/<name>.md
-        """
-        if self.platform == "cursor":
-            return f".cursor/commands/trellis-{name}.md"
-        elif self.platform == "codex":
-            # 0.5.0-beta.0 renamed all skill dirs to add the `trellis-` prefix
-            # (see that release's manifest for the 60+ rename entries).
-            return f".agents/skills/trellis-{name}/SKILL.md"
-        elif self.platform == "kiro":
-            return f".kiro/skills/trellis-{name}/SKILL.md"
-        elif self.platform == "gemini":
-            return f".gemini/commands/trellis/{name}.toml"
-        elif self.platform == "antigravity":
-            return f".agent/workflows/{name}.md"
-        elif self.platform == "devin":
-            return f".devin/workflows/trellis-{name}.md"
-        elif self.platform == "kilo":
-            return f".kilocode/workflows/{name}.md"
-        elif self.platform == "copilot":
-            return f".github/prompts/{name}.prompt.md"
-        elif self.platform == "droid":
-            return f".factory/commands/trellis/{name}.md"
-        elif self.platform == "pi":
-            return f".pi/prompts/trellis-{name}.md"
-        elif self.platform in ("omp", "grok"):
-            return f"{self.config_dir_name}/commands/trellis-{name}.md"
-        elif self.platform == "kimi":
-            return f".kimi-code/skills/trellis-{name}/SKILL.md"
-        else:
-            return f"{self.config_dir_name}/commands/trellis/{name}.md"
+        """Return the POSIX path of a short command relative to the checkout."""
+        directory = self.get_commands_path(Path("."))
+        stem = "tl-" + name.removeprefix("tl-")
+        if directory.name == "skills":
+            return (directory / stem / "SKILL.md").as_posix()
+        suffix = {"gemini": ".toml", "copilot": ".prompt.md", "snow": ".json"}
+        return (directory / (stem + suffix.get(self.platform, ".md"))).as_posix()
 
     # =========================================================================
     # Environment Variables
@@ -925,7 +816,7 @@ def detect_platform(project_root: Path) -> Platform:
         return "kimi"
 
     # Fallback: checkout only has the Codex shared-skills layer
-    # (.agents/skills/trellis-* dirs) and no explicit platform config dir.
+    # (.agents/skills/tl-* dirs) and no explicit platform config dir.
     # Happens on fresh clones where .codex/ is gitignored/absent but the
     # shared skills were committed to git. Must guard against the case
     # where .claude/ or any other platform dir also exists — .agents/skills/
@@ -937,7 +828,7 @@ def detect_platform(project_root: Path) -> Platform:
     ):
         try:
             for entry in agents_skills.iterdir():
-                if entry.is_dir() and entry.name.startswith("trellis-"):
+                if entry.is_dir() and entry.name.startswith(("tl-", "trellis-")):
                     return "codex"
         except OSError:
             pass

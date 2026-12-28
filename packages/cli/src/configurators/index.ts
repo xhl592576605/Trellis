@@ -47,6 +47,7 @@ import { collectKimiTemplates } from "./kimi.js";
 import { collectSnowTemplates } from "./snow.js";
 
 // Shared utilities
+import { legacyEntry } from "../utils/legacy-entries.js";
 import {
   renderTemplateMap,
   writeTemplateMap,
@@ -143,12 +144,12 @@ export function getConfiguredPlatforms(cwd: string): Set<AITool> {
 
   for (const id of PLATFORM_IDS) {
     const configDir = AI_TOOLS[id].configDir;
-    const templates = PLATFORM_FUNCTIONS[id].collectTemplates?.();
-    const hasTrackedTemplate = [...(templates?.keys() ?? [])].some(
+    const hasTrackedTemplate = [...platformTemplatePaths(id)].some(
       (relativePath) =>
         (relativePath === configDir ||
           relativePath.startsWith(`${configDir}/`)) &&
-        hashes[relativePath] !== undefined,
+        (hashes[relativePath] !== undefined ||
+          hashes[legacyEntry(relativePath) ?? ""] !== undefined),
     );
     if (hasTrackedTemplate) {
       platforms.add(id);
@@ -215,6 +216,11 @@ export function configurePlatform(
   options?: PlatformConfigureOptions,
 ): Promise<void> {
   return PLATFORM_FUNCTIONS[platformId].configure(cwd, options);
+}
+
+/** Ownership and migration checks must include paths blocked for writing. */
+export function platformTemplatePaths(platformId: AITool): Iterable<string> {
+  return PLATFORM_FUNCTIONS[platformId].collectTemplates?.().keys() ?? [];
 }
 
 /**

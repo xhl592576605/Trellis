@@ -8,15 +8,15 @@ import { getSettingsTemplate } from "../templates/droid/index.js";
 
 /**
  * The Factory Droid file set — written at init and diffed by `trellis update`.
- * - commands/trellis/ — start + finish-work as slash commands
- * - skills/trellis-{name}/SKILL.md — auto-triggered skills from `common/skills/`
+ * - commands/tl- — start + finish-work as slash commands
+ * - skills/tl-{name}/SKILL.md — auto-triggered skills from `common/skills/`
  * - hooks/*.py — shared hook scripts
  * - settings.json — hook configuration
  */
 export function collectDroidTemplates(): Map<string, string> {
   const files = collectBothTemplates(
     AI_TOOLS.droid.templateContext,
-    (n) => `.factory/commands/trellis/${n}.md`,
+    (n) => `.factory/commands/tl-${n}.md`,
     ".factory/skills",
   );
   for (const [k, v] of collectSharedHooks(".factory/hooks", "droid")) {

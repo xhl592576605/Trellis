@@ -323,7 +323,6 @@ export default function trellisExtension(pi: {
 }): void {
   const register = (suffix: string, command: Parameters<NonNullable<typeof pi.registerCommand>>[1]) => {
     pi.registerCommand?.("tl-" + suffix, command);
-    pi.registerCommand?.("trellis-" + suffix, command);
   };
   register("memory", {
     description: "Search Trellis project memory, or show <id>",

@@ -125,9 +125,9 @@ function handlers(
 describe("Pi current-agent integration", () => {
   it("keeps shared skills and a manual startup fallback", () => {
     const files = collectPiTemplates();
-    expect(files.has(".agents/skills/trellis-before-dev/SKILL.md")).toBe(true);
-    expect(files.has(".agents/skills/trellis-check/SKILL.md")).toBe(true);
-    expect(files.has(".pi/prompts/trellis-start.md")).toBe(true);
+    expect(files.has(".agents/skills/tl-before-dev/SKILL.md")).toBe(true);
+    expect(files.has(".agents/skills/tl-check/SKILL.md")).toBe(true);
+    expect(files.has(".pi/prompts/tl-start.md")).toBe(true);
     expect(
       [...files.keys()].some((name) => name.startsWith(".pi/agents/")),
     ).toBe(false);
@@ -139,8 +139,10 @@ describe("Pi current-agent integration", () => {
     const search = vi.fn(() => ({ text: "Memory result", type: "info" }));
     const notify = vi.fn();
     handlers(commands, search);
-    const command = commands.get("trellis-memory");
-    expect(commands.get("trellis-memory-model")).toBeTypeOf("function");
+    expect(commands.has("trellis-memory")).toBe(false);
+    expect(commands.has("trellis-memory-model")).toBe(false);
+    const command = commands.get("tl-memory");
+    expect(commands.get("tl-memory-model")).toBeTypeOf("function");
     expect(command).toBeTypeOf("function");
     command?.("本地关键词", { ...ctx, ui: { notify } });
     expect(search).toHaveBeenCalledWith(root, "本地关键词");

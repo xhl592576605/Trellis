@@ -147,7 +147,7 @@ Phase 3: Finish  → verify, assess documentation and delivery permissions
 
 ### Request Triage
 
-Use `tl-` entries for Trellis. If an ID is occupied or unavailable, use its verified legacy Trellis entry for this host. Never invoke an unrelated command or skill by matching its name alone.
+Use `tl-` entries for Trellis. If an ID is occupied or unavailable, report the conflict and use the documented workflow directly. Never invoke an unrelated command or skill by matching its name alone.
 
 Honor the user's current scope and explicit limits throughout the turn, including during an active task. A read-only request permits inspection and reporting only. A planning-only request permits only the requested planning artifacts and necessary task bookkeeping.
 

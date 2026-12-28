@@ -16,9 +16,9 @@ test('project skills and commands resolve against the invoking workspace', async
     const a = join(root, 'a');
     const b = join(root, 'b');
     for (const [cwd, description] of [[a, 'alpha'], [b, 'beta']]) {
-      const dir = join(cwd, '.pi-desktop', 'skills', 'trellis-start');
+      const dir = join(cwd, '.pi-desktop', 'skills', 'tl-start');
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, 'SKILL.md'), '---\nname: trellis-start\ndescription: ' + description + '\n---\n');
+      writeFileSync(join(dir, 'SKILL.md'), '---\nname: tl-start\ndescription: ' + description + '\n---\n');
     }
     assert.equal(projectSkills(a)[0].description, 'alpha');
     assert.equal(projectSkills(b)[0].description, 'beta');
@@ -31,7 +31,8 @@ test('project skills and commands resolve against the invoking workspace', async
     assert.match(context.systemPrompt, /beta/);
     assert.doesNotMatch(context.systemPrompt, /alpha/);
     assert.doesNotMatch(context.systemPrompt, /<session-overview>|<trellis-memory>/);
-    await commands.get('desktop-trellis-start').handler('hello', { cwd: b });
+    assert.deepEqual([...commands.keys()], ['tl-start']);
+    await commands.get('tl-start').handler('hello', { cwd: b });
     assert.match(messages[0], /SKILL.md/);
     assert.match(messages[0], /hello/);
     handlers.get('session_start')({}, { cwd: b });
@@ -46,19 +47,17 @@ test('short commands preserve user files and existing host commands', async t =>
   const cwd = mkdtempSync(join(tmpdir(), 'desktop-collision-'));
   t.after(() => rmSync(cwd, {recursive:true, force:true}));
   const commands = new Map(), handlers = new Map();
-  for (const id of ['tl-check', 'trellis-check', 'trellis-start']) {
+  for (const id of ['tl-check', 'trellis-check', 'tl-start', 'tl-ledger', 'personal']) {
     const root = join(cwd, '.pi-desktop', 'skills', id);
     mkdirSync(root, {recursive:true});
-    writeFileSync(join(root, 'SKILL.md'), id);
+    const body = id === 'tl-check' ? '<!-- trellis:short-alias -->\nRead ../trellis-check/SKILL.md' : id;
+    writeFileSync(join(root, 'SKILL.md'), body);
   }
-  mkdirSync(join(cwd,'.pi-desktop','skills','tl-ledger'));
-  mkdirSync(join(cwd,'.pi-desktop','skills','trellis-ledger'));
-  writeFileSync(join(cwd,'.pi-desktop','skills','trellis-ledger','SKILL.md'), 'Ledger');
   extension({on:(name,fn)=>handlers.set(name,fn), getCommands:()=>[{name:'tl-start'}],
     registerCommand:(name,command)=>commands.set(name,command)});
   handlers.get('session_start')({}, {cwd});
-  assert.ok(!commands.has('tl-check') && !commands.has('tl-start') && !commands.has('tl-ledger'));
-  assert.ok(commands.has('desktop-trellis-start') && commands.has('desktop-trellis-check'));
+  assert.deepEqual([...commands.keys()].sort(), ['desktop-personal', 'tl-ledger']);
+  assert.deepEqual(projectSkills(cwd).map(s => s.name).sort(), ['personal', 'tl-ledger', 'tl-start']);
 });
 
 test('only unregistered Desktop files use Read in both raw and formatted prompts', async t => {
@@ -69,21 +68,22 @@ test('only unregistered Desktop files use Read in both raw and formatted prompts
     mkdirSync(dir, {recursive:true});
     writeFileSync(join(dir, 'SKILL.md'), '---\ndescription: ' + description + '\n---\nprivate body');
   };
-  add('trellis-check', 'registered duplicate');
-  add('trellis-start', '>-\n  Load <session> &\n  review tasks.\nother: value');
+  add('tl-check', 'registered duplicate');
+  add('tl-start', '>-\n  Load <session> &\n  review tasks.\nother: value');
   add('trellis-doc', '"Quoted: text"');
   const handlers = new Map();
   extension({on:(name, fn) => handlers.set(name, fn)});
-  const start = async systemPrompt => (await handlers.get('before_agent_start')({systemPrompt}, {cwd})).systemPrompt;
-  const raw = '# Skills\n\nPlugins have taught you the following skills.\n\n- `trellis-check` — Check\n\n# Project instructions\n\n- `trellis-start` — example';
-  const xml = '<skills>\nGuide\n\n<available_skills>\n  <skill>\n    <id>trellis-check</id>\n  </skill>\n</available_skills>\n</skills>\n\n<cwd>here</cwd>';
+  const start = async systemPrompt => (await handlers.get('before_agent_start')({systemPrompt}, {cwd}))?.systemPrompt ?? systemPrompt;
+  const raw = '# Skills\n\nPlugins have taught you the following skills.\n\n- `tl-check` — Check\n\n# Project instructions\n\n- `tl-start` — example';
+  const xml = '<skills>\nGuide\n\n<available_skills>\n  <skill>\n    <id>tl-check</id>\n  </skill>\n</available_skills>\n</skills>\n\n<cwd>here</cwd>';
   for (const prompt of [raw, xml]) {
     const output = await start(prompt);
+    assert.equal(await start(output), output);
     assert.doesNotMatch(output, /registered duplicate|private body|other: value|prefer these exact/);
     assert.match(output, /<project_skills>\n.*Read/);
     assert.match(output, /<description>Load &lt;session&gt; &amp; review tasks\.<\/description>/);
     assert.match(output, /<description>Quoted: text<\/description>/);
-    assert.ok(output.includes('<location>' + projectSkills(cwd).find(s => s.name === 'trellis-start').file + '</location>'));
+    assert.ok(output.includes('<location>' + projectSkills(cwd).find(s => s.name === 'tl-start').file + '</location>'));
     assert.ok(projectSkills(cwd).every(s => s.file.startsWith('/') || /^[A-Za-z]:/.test(s.file)));
     if (prompt === xml) assert.match(output, /<\/available_skills>\n\n<project_skills>[\s\S]*<\/project_skills>\n<\/skills>/);
   }
@@ -127,7 +127,7 @@ test('only the bound workspace runs context hooks using the Desktop session ID',
   const cwd = mkdtempSync(join(tmpdir(), 'desktop-context-'));
   try {
     const marker = join(cwd, '.pi-desktop');
-    const skill = join(marker, 'skills', 'trellis-start');
+    const skill = join(marker, 'skills', 'tl-start');
     const project = join(cwd, 'wiki', 'sample');
     const git = join(cwd, '.git');
     for (const dir of [skill, project, git]) mkdirSync(dir, { recursive: true });
@@ -168,7 +168,7 @@ test('startup stays stable while changed task reminders replay at their original
   process.env.PI_DESKTOP_DATA_DIR = cwd;
   t.after(() => { if (previousDataDir === undefined) delete process.env.PI_DESKTOP_DATA_DIR; else process.env.PI_DESKTOP_DATA_DIR = previousDataDir; });
   const marker = join(cwd, '.pi-desktop'), project = join(cwd, 'wiki', 'sample');
-  const skill = join(marker, 'skills', 'trellis-start'), git = join(cwd, '.git');
+  const skill = join(marker, 'skills', 'tl-start'), git = join(cwd, '.git');
   const session = 'cache-session', scratch = join(cwd, 'scratch', session);
   for (const dir of [skill, project, git, scratch]) mkdirSync(dir, { recursive: true });
   writeFileSync(join(skill, 'SKILL.md'), 'Start');

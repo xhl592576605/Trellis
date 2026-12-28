@@ -113,8 +113,8 @@ async function runSessionStart(
 describe("OMP current-agent integration", () => {
   it("keeps commands, skills and the main-session extension", () => {
     const files = collectOmpTemplates();
-    expect(files.has(".omp/commands/trellis-continue.md")).toBe(true);
-    expect(files.has(".omp/skills/trellis-before-dev/SKILL.md")).toBe(true);
+    expect(files.has(".omp/commands/tl-continue.md")).toBe(true);
+    expect(files.has(".omp/skills/tl-before-dev/SKILL.md")).toBe(true);
     expect(
       [...files.keys()].some((name) => name.startsWith(".omp/agents/")),
     ).toBe(false);

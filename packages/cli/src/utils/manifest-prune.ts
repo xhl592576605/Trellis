@@ -27,16 +27,17 @@
  *     them would prevent legitimate pending migrations from finding their
  *     source/target.
  *   - Everything else: if the path is not in the union of
- *     `collectPlatformTemplates()` for currently-configured platforms, it is
+ *     `platformTemplatePaths()` for currently-configured platforms, it is
  *     pruned. This matches "files trellis actually wrote during init/update".
  */
 
 import fs from "node:fs";
 import path from "node:path";
 
-import { collectPlatformTemplates } from "../configurators/index.js";
+import { platformTemplatePaths } from "../configurators/index.js";
 import { FILE_NAMES } from "../constants/paths.js";
 import { getAllMigrations } from "../migrations/index.js";
+import { legacyEntry } from "./legacy-entries.js";
 import { saveHashes } from "./template-hash.js";
 import { toPosix } from "./posix.js";
 import { CONF_FILENAME, isExternalMode } from "./external-store.js";
@@ -61,10 +62,10 @@ export interface PruneResult {
 function buildKnownKeys(configuredPlatforms: readonly AITool[]): Set<string> {
   const known = new Set<string>();
   for (const id of configuredPlatforms) {
-    const templates = collectPlatformTemplates(id);
-    if (!templates) continue;
-    for (const key of templates.keys()) {
+    for (const key of platformTemplatePaths(id)) {
       known.add(toPosix(key));
+      const legacy = legacyEntry(key);
+      if (legacy) known.add(legacy);
     }
   }
   // Preserve any path referenced by a migration: legitimate pending

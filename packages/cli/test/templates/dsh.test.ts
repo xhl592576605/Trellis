@@ -7,31 +7,31 @@ describe("dsh collectDshTemplates", () => {
     const files = collectDshTemplates();
 
     // User-invocable entry points (no slash palette → delivered as skills)
-    expect(files.has(".dsh/skills/trellis-start/SKILL.md")).toBe(true);
-    expect(files.has(".dsh/skills/trellis-continue/SKILL.md")).toBe(true);
-    expect(files.has(".dsh/skills/trellis-finish-work/SKILL.md")).toBe(true);
+    expect(files.has(".dsh/skills/tl-start/SKILL.md")).toBe(true);
+    expect(files.has(".dsh/skills/tl-continue/SKILL.md")).toBe(true);
+    expect(files.has(".dsh/skills/tl-finish-work/SKILL.md")).toBe(true);
 
     // Platform-resolved placeholders: get_context.py calls carry --platform dsh
-    const start = files.get(".dsh/skills/trellis-start/SKILL.md");
+    const start = files.get(".dsh/skills/tl-start/SKILL.md");
     expect(start).toContain("--platform dsh");
-    expect(start).toContain("name: trellis-start");
+    expect(start).toContain("name: tl-start");
   });
 
   it("keeps the DSH finish entry conservative about data commits", () => {
-    const finish = collectDshTemplates().get(".dsh/skills/trellis-finish-work/SKILL.md");
+    const finish = collectDshTemplates().get(".dsh/skills/tl-finish-work/SKILL.md");
     expect(finish).toContain("archive <task-name> --no-commit");
     expect(finish).toContain("do not ask again");
   });
 
   it("writes workflow + bundled skills to the shared .agents/skills/ root only", () => {
     const files = collectDshTemplates();
-    expect(files.has(".agents/skills/trellis-check/SKILL.md")).toBe(true);
-    expect(files.has(".agents/skills/trellis-before-dev/SKILL.md")).toBe(true);
-    expect(files.has(".agents/skills/trellis-meta/SKILL.md")).toBe(true);
+    expect(files.has(".agents/skills/tl-check/SKILL.md")).toBe(true);
+    expect(files.has(".agents/skills/tl-before-dev/SKILL.md")).toBe(true);
+    expect(files.has(".agents/skills/tl-meta/SKILL.md")).toBe(true);
     // Command-as-skill files stay dsh-private (Codex owns the shared
-    // trellis-start/continue/finish-work fallback copies).
-    expect(files.has(".agents/skills/trellis-start/SKILL.md")).toBe(false);
-    expect(files.has(".agents/skills/trellis-finish-work/SKILL.md")).toBe(
+    // tl-start/continue/finish-work fallback copies).
+    expect(files.has(".agents/skills/tl-start/SKILL.md")).toBe(false);
+    expect(files.has(".agents/skills/tl-finish-work/SKILL.md")).toBe(
       false,
     );
   });

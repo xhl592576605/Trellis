@@ -31,7 +31,9 @@ Trellis 任务脚本（task.py / get_context.py 等）不在本仓库：先读�
 
 ## 兼容承诺（勿破坏）
 
-`trellis` / `tl` 命令别名、`/trellis:*` 斜杠命令、`trellis-*` skills、`TRELLIS_*` 环境变量、`.treills.conf.json`、`~/.trellis-wiki` 存储布局、`.trellis` 浏览路径——全部保留；不为品牌更名做第二次数据迁移。
+从 0.11.0 起，Trellis 的 AI 技能和命令只分发 `tl-*` 短入口，正文和附属资源放在短名目录。升级时保护用户定制。
+
+`trellis` / `tl` 命令别名、`TRELLIS_*` 环境变量、`.treills.conf.json`、`~/.trellis-wiki` 存储布局、`.trellis` 浏览路径——全部保留；不为品牌更名做第二次数据迁移。
 
 ## 发布
 

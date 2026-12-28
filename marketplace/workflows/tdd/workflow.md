@@ -178,7 +178,7 @@ Complex task: ask the user if you can create a Trellis task and enter the planni
 <!-- Per-turn breadcrumb: shown throughout Phase 1 (status='planning') -->
 
 [workflow-state:planning]
-Load `trellis-brainstorm`; stay in planning.
+Load `tl-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 TDD planning gate: record observable behavior slices, the public interface under test, and mock boundaries before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
@@ -198,7 +198,7 @@ Prepare current-session context by reading task artifacts and relevant specs/res
 
 [workflow-state:in_progress]
 The current agent performs research, implementation, and verification directly.
-Flow: `trellis-before-dev` -> choose one behavior -> red test -> green implementation -> refactor while green -> `trellis-check` -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
+Flow: `tl-before-dev` -> choose one behavior -> red test -> green implementation -> refactor while green -> `tl-check` -> validation -> `tl-update-spec` -> commit (Phase 3.4) -> `/tl-finish-work`.
 Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
 [/workflow-state:in_progress]
 
@@ -219,7 +219,7 @@ Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, p
      channel as the live blocks. -->
 
 [workflow-state:completed]
-Code committed. Run `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
+Code committed. Run `/tl-finish-work`; if dirty, return to Phase 3.4 first.
 [/workflow-state:completed]
 
 ### Rules
@@ -234,9 +234,9 @@ Code committed. Run `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
 
 When a user request matches one of these intents inside an active task, route first, then load the detailed phase step if needed.
 
-- Planning or unclear requirements -> `trellis-brainstorm`.
-- Before editing -> `trellis-before-dev`; after editing -> `trellis-check`.
-- Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
+- Planning or unclear requirements -> `tl-brainstorm`.
+- Before editing -> `tl-before-dev`; after editing -> `tl-check`.
+- Repeated debugging -> `tl-break-loop`; spec updates -> `tl-update-spec`.
 
 ### Guardrails
 
@@ -279,7 +279,7 @@ Skip when `python3 ./.trellis/scripts/task.py current --source` already points t
 
 #### 1.1 Requirement exploration `[required · repeatable]`
 
-Load the `trellis-brainstorm` skill and explore requirements interactively with the user per the skill's guidance. For this TDD workflow, requirements exploration must produce observable behaviors before implementation starts.
+Load the `tl-brainstorm` skill and explore requirements interactively with the user per the skill's guidance. For this TDD workflow, requirements exploration must produce observable behaviors before implementation starts.
 
 The brainstorm skill will guide you to:
 - Ask one question at a time
@@ -322,7 +322,7 @@ The current agent prepares its own execution context:
 1. Read `prd.md`, then `design.md` if present, then `implement.md` if present.
 2. Run `python3 ./.trellis/scripts/get_context.py --mode packages`.
 3. Identify applicable spec indexes and research materials; record essential references in the task artifacts.
-4. Before implementation, load `trellis-before-dev` and read the relevant guidelines directly.
+4. Before implementation, load `tl-before-dev` and read the relevant guidelines directly.
 
 After resuming or compacting a session, reload these materials as needed.
 
@@ -378,7 +378,7 @@ Testing rules:
 - Prefer dependency injection for boundary collaborators.
 - Keep tests readable as executable requirements.
 
-1. Load the `trellis-before-dev` skill to read project guidelines
+1. Load the `tl-before-dev` skill to read project guidelines
 2. Read `{TASK_DIR}/prd.md`, then `design.md` if present, then `implement.md` if present
 3. Consult materials under `{TASK_DIR}/research/`
 4. Run the behavior-slice loop above until the accepted behavior in the task artifacts is green
@@ -386,7 +386,7 @@ Testing rules:
 
 #### 2.2 Quality check `[required · repeatable]`
 
-Load the `trellis-check` skill and verify the code per its guidance:
+Load the `tl-check` skill and verify the code per its guidance:
 - Spec compliance
 - Behavior tests pass through public interfaces
 - New tests fail for the right reason when the implementation is removed or disabled
@@ -412,7 +412,7 @@ Goal: ensure code quality, capture lessons, record the work.
 
 #### 3.2 Debug retrospective `[on demand]`
 
-If this task involved repeated debugging (the same issue was fixed multiple times), load the `trellis-break-loop` skill to:
+If this task involved repeated debugging (the same issue was fixed multiple times), load the `tl-break-loop` skill to:
 - Classify the root cause
 - Explain why earlier fixes failed
 - Propose prevention
@@ -421,7 +421,7 @@ The goal is to capture debugging lessons so the same class of issue doesn't recu
 
 #### 3.3 Spec update `[required · once]`
 
-Load the `trellis-update-spec` skill and review whether this task produced new knowledge worth recording:
+Load the `tl-update-spec` skill and review whether this task produced new knowledge worth recording:
 - Newly discovered patterns or conventions
 - Pitfalls you hit
 - New technical decisions
@@ -495,7 +495,7 @@ This section is for developers who want to modify the Trellis workflow itself. A
 Edit the corresponding step's walkthrough body in the Phase 1 / 2 / 3 sections above. Critical invariants:
 - No active task must triage first and ask for task-creation consent before creating a Trellis task.
 - Planning must distinguish lightweight PRD-only tasks from complex tasks that require `prd.md`, `design.md`, and `implement.md` before start.
-- Every required execution path must keep the Phase 3.4 commit reminder reachable before `/trellis:finish-work`.
+- Every required execution path must keep the Phase 3.4 commit reminder reachable before `/tl-finish-work`.
 
 All tag blocks live in the `## Phase Index` section above, immediately after each phase summary:
 

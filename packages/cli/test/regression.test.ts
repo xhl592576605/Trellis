@@ -3775,8 +3775,8 @@ print(json.dumps({
     expect(result.status, result.stderr).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       config_dir_name: ".grok",
-      commands_path: ".grok/commands/trellis-start.md",
-      command_path: ".grok/commands/trellis-start.md",
+      commands_path: ".grok/commands/tl-start.md",
+      command_path: ".grok/commands/tl-start.md",
       run: ["grok", "-p", "test prompt", "--yolo"],
       resume: ["grok", "-c"],
       detected: "grok",
@@ -3814,8 +3814,8 @@ print(json.dumps({
     expect(result.status, result.stderr).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       config_dir_name: ".kimi-code",
-      commands_path: ".kimi-code/skills/trellis-start/SKILL.md",
-      command_path: ".kimi-code/skills/trellis-start/SKILL.md",
+      commands_path: ".kimi-code/skills/tl-start/SKILL.md",
+      command_path: ".kimi-code/skills/tl-start/SKILL.md",
       run: ["kimi", "-p", "test prompt", "--yolo"],
       resume: ["kimi", "--session", "session-abc"],
       detected: "kimi",
@@ -7437,7 +7437,7 @@ describe("regression: platform additions (beta.9, beta.13, beta.16)", () => {
     expect(AI_TOOLS.grok.hasPythonHooks).toBe(false);
     expect(AI_TOOLS.grok.templateContext.agentCapable).toBe(true);
     expect(AI_TOOLS.grok.templateContext.hasHooks).toBe(false);
-    expect(AI_TOOLS.grok.templateContext.cmdRefPrefix).toBe("/trellis-");
+    expect(AI_TOOLS.grok.templateContext.cmdRefPrefix).toBe("/");
   });
 
   it("[kimi] Kimi Code platform is registered as pull-based class-2", () => {
@@ -7449,7 +7449,7 @@ describe("regression: platform additions (beta.9, beta.13, beta.16)", () => {
     expect(AI_TOOLS.kimi.hasPythonHooks).toBe(false);
     expect(AI_TOOLS.kimi.templateContext.agentCapable).toBe(true);
     expect(AI_TOOLS.kimi.templateContext.hasHooks).toBe(false);
-    expect(AI_TOOLS.kimi.templateContext.cmdRefPrefix).toBe("/skill:trellis-");
+    expect(AI_TOOLS.kimi.templateContext.cmdRefPrefix).toBe("/skill:");
   });
 
   it("[beta.9] all platforms have consistent required fields", () => {
@@ -7530,9 +7530,6 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(commonCliAdapter).toContain(".pi");
     expect(commonCliAdapter).toContain('cmd = ["pi", "-p", prompt]');
     expect(commonCliAdapter).toContain('return ["pi", "-c", session_id]');
-    expect(commonCliAdapter).toContain(
-      'return f".pi/prompts/trellis-{name}.md"',
-    );
   });
 
   it("[omp] cli_adapter.py supports omp platform", () => {
@@ -7543,11 +7540,6 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
   it("[grok] cli_adapter.py supports grok platform", () => {
     expect(commonCliAdapter).toContain('"grok"');
     expect(commonCliAdapter).toContain(".grok");
-    // omp and grok share one branch for the trellis-command path (see the
-    // Python-execution test above for the resolved ".grok/commands/..." path).
-    expect(commonCliAdapter).toContain(
-      'elif self.platform in ("omp", "grok"):',
-    );
     expect(commonCliAdapter).toContain(
       'cmd = ["grok", "-p", prompt, "--yolo"]',
     );
@@ -7562,9 +7554,6 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(commonCliAdapter).toContain(
       'return ["kimi", "--session", session_id]',
     );
-    expect(commonCliAdapter).toContain(
-      'return f".kimi-code/skills/trellis-{name}/SKILL.md"',
-    );
   });
 
   it("[droid] cli_adapter.py treats droid as commands-only (no CLI run/resume yet)", () => {
@@ -7576,15 +7565,9 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     );
     expect(commonCliAdapter).toContain('elif self.platform == "droid":');
     expect(commonCliAdapter).toContain('return "droid"');
-    expect(commonCliAdapter).toContain(
-      'return f".factory/commands/trellis/{name}.md"',
-    );
   });
 
   it("[droid] cli_adapter.py has explicit droid branches in all key methods", () => {
-    expect(commonCliAdapter).toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "droid":[\s\S]*?\.factory\/commands\/trellis\//,
-    );
     expect(commonCliAdapter).toMatch(
       /def get_non_interactive_env[\s\S]*?elif self\.platform == "droid":[\s\S]*?return \{\}/,
     );
@@ -7610,29 +7593,7 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(commonCliAdapter).toContain("def detect_platform");
   });
 
-  // Regression for 04-22-migrate-flow-bugs Bug A: codex/kiro branches of
-  // get_trellis_command_path were missing the `trellis-` prefix that
-  // 0.5.0-beta.0 introduced via 60+ rename manifest entries. Without the
-  // prefix, any caller that built skill paths via get_trellis_command_path
-  // (add-context, check agent prelude, etc.) would produce paths that don't
-  // resolve to any real skill file.
-  it("[migrate-flow-bugs] get_trellis_command_path codex branch uses trellis- prefix", () => {
-    expect(commonCliAdapter).toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "codex":[\s\S]*?return f"\.agents\/skills\/trellis-\{name\}\/SKILL\.md"/,
-    );
-    expect(commonCliAdapter).not.toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "codex":[\s\S]*?return f"\.agents\/skills\/\{name\}\/SKILL\.md"/,
-    );
-  });
-
-  it("[migrate-flow-bugs] get_trellis_command_path kiro branch uses trellis- prefix", () => {
-    expect(commonCliAdapter).toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "kiro":[\s\S]*?return f"\.kiro\/skills\/trellis-\{name\}\/SKILL\.md"/,
-    );
-    expect(commonCliAdapter).not.toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "kiro":[\s\S]*?return f"\.kiro\/skills\/\{name\}\/SKILL\.md"/,
-    );
-  });
+  // The executable cross-platform path contract lives in current-agent-workflow.integration.test.ts.
 
   // Regression for 04-22-migrate-flow-bugs Bug B: .agents/skills/ is a shared
   // layer (Codex writes, Amp/Cline consume via agentskills.io standard) — not
@@ -7655,7 +7616,7 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
   });
 
   it("[migrate-flow-bugs] detect_platform has codex shared-skills fallback guarded by no-other-platform-dir check", () => {
-    // Fallback fires when .agents/skills/trellis-* exists AND no other
+    // Fallback fires when .agents/skills/tl-* exists AND no other
     // platform dir is present. Guard is essential — .agents/skills/ can
     // legitimately coexist with .claude (claude user + shared layer for
     // other agents) and must not trigger codex in that case.
@@ -7665,7 +7626,7 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(commonCliAdapter).toMatch(
       /if agents_skills\.is_dir\(\) and not _has_other_platform_dir\(\s*project_root,\s*set\(\)/,
     );
-    expect(commonCliAdapter).toMatch(/entry\.name\.startswith\("trellis-"\)/);
+    expect(commonCliAdapter).toMatch(/entry\.name\.startswith\(\("tl-", "trellis-"\)\)/);
   });
 
   // v0.5.0-beta.12 removed `task.py init-context`; jsonl manifests are now
@@ -7789,18 +7750,9 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     );
     expect(commonCliAdapter).toContain('elif self.platform == "copilot":');
     expect(commonCliAdapter).toContain('return "copilot"');
-    expect(commonCliAdapter).toContain(
-      'return f".github/prompts/{name}.prompt.md"',
-    );
   });
 
   it("[copilot] cli_adapter.py has explicit copilot branches in all key methods", () => {
-    expect(commonCliAdapter).toMatch(
-      /def get_commands_path[\s\S]*?if self\.platform == "copilot":[\s\S]*?prompts_dir/,
-    );
-    expect(commonCliAdapter).toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "copilot":[\s\S]*?\.github\/prompts\//,
-    );
     expect(commonCliAdapter).toMatch(
       /def get_non_interactive_env[\s\S]*?elif self\.platform == "copilot":[\s\S]*?return \{\}/,
     );
@@ -8073,7 +8025,7 @@ describe("regression: migration manifest consistency", () => {
 // =============================================================================
 
 describe("regression: collectTemplates paths match init directory structure (0.3.1)", () => {
-  it("[0.3.1] namespaced commands retain their legacy path and flat short name", () => {
+  it("[0.3.1] commands use a single flat short name", () => {
     const platformsWithCommands = ["claude-code", "gemini"] as const;
     for (const id of platformsWithCommands) {
       const templates = collectPlatformTemplates(id);
@@ -8083,11 +8035,8 @@ describe("regression: collectTemplates paths match init directory structure (0.3
       );
       for (const key of commandKeys) {
         const suffix = key.split("/commands/")[1];
-        expect(suffix).toMatch(/^(trellis\/|tl-)[\w-]+\.(md|toml)$/);
-        const counterpart = suffix.startsWith("tl-")
-          ? suffix.replace(/^tl-/, "trellis/")
-          : suffix.replace(/^trellis\//, "tl-");
-        expect(templates.has(key.replace(suffix, counterpart))).toBe(true);
+        expect(suffix).toMatch(/^tl-[\w-]+\.(md|toml)$/);
+        expect(templates.has(key.replace("/tl-", "/trellis/"))).toBe(false);
       }
     }
   });
@@ -8138,12 +8087,12 @@ describe("regression: collectTemplates paths match init directory structure (0.3
     if (!templates) return;
 
     const keys = [...templates.keys()];
-    expect(keys.some((key) => key.startsWith(".github/prompts/"))).toBe(true);
+    expect(keys.some((key) => key.startsWith(".github/prompts/tl-"))).toBe(true);
     // Copilot is agent-capable → start.prompt.md is not generated;
     // session-start hook injects workflow overview instead.
-    expect(keys).not.toContain(".github/prompts/start.prompt.md");
-    expect(keys).toContain(".github/prompts/finish-work.prompt.md");
-    expect(keys).toContain(".github/prompts/continue.prompt.md");
+    expect(keys).not.toContain(".github/prompts/tl-start.prompt.md");
+    expect(keys).toContain(".github/prompts/tl-finish-work.prompt.md");
+    expect(keys).toContain(".github/prompts/tl-continue.prompt.md");
     expect(keys.some((key) => key.startsWith(".github/copilot/hooks/"))).toBe(
       true,
     );
@@ -8164,9 +8113,9 @@ describe("regression: collectTemplates paths match init directory structure (0.3
     // Workspace hook registration
     expect(keys).toContain(".zcode/config.json");
     // agentCapable && hasHooks → start command is filtered out.
-    expect(keys).not.toContain(".zcode/commands/trellis/start.md");
-    expect(keys).toContain(".zcode/commands/trellis/finish-work.md");
-    expect(keys).toContain(".zcode/commands/trellis/continue.md");
+    expect(keys).not.toContain(".zcode/commands/tl-start.md");
+    expect(keys).toContain(".zcode/commands/tl-finish-work.md");
+    expect(keys).toContain(".zcode/commands/tl-continue.md");
   });
 });
 

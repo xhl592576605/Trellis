@@ -17,7 +17,7 @@ import {
 /**
  * The GitHub Copilot file set — written at init and diffed by `trellis update`.
  * - prompts/ — start + finish-work as prompt files
- * - skills/trellis-{name}/SKILL.md — auto-triggered skills from `common/skills/`
+ * - skills/tl-{name}/SKILL.md — auto-triggered skills from `common/skills/`
  * - copilot/hooks/ — platform-specific + shared hook scripts
  * - hooks config — hooks.json
  * - copilot-instructions.md — repository-wide review guidance. `trellis update`
@@ -29,7 +29,7 @@ export function collectCopilotTemplates(): Map<string, string> {
   const ctx = AI_TOOLS.copilot.templateContext;
   const files = new Map<string, string>();
   for (const cmd of resolveCommands(ctx)) {
-    files.set(`.github/prompts/${cmd.name}.prompt.md`, cmd.content);
+    files.set(`.github/prompts/tl-${cmd.name}.prompt.md`, cmd.content);
   }
   for (const [filePath, content] of collectSkillTemplates(
     ".github/skills",

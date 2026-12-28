@@ -19,6 +19,7 @@ import {
   workflowMdTemplate,
 } from "../src/templates/trellis/index.js";
 
+const pythonCmd = process.platform === "win32" ? "python" : "python3";
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0))
@@ -35,7 +36,7 @@ function project(): { root: string; run: (...args: string[]) => string } {
   }
   writeFileSync(join(root, ".trellis", "workflow.md"), workflowMdTemplate);
   const run = (...args: string[]): string =>
-    execFileSync("python3", [join(root, ".trellis/scripts/task.py"), ...args], {
+    execFileSync(pythonCmd, [join(root, ".trellis/scripts/task.py"), ...args], {
       cwd: root,
       encoding: "utf8",
       env: { ...process.env, TRELLIS_CONTEXT_ID: "current_agent_test" },
@@ -50,8 +51,8 @@ describe("current-agent workflow", () => {
       const files = collectPlatformTemplates(id);
       expect(files).toBeDefined();
       const paths = [...(files?.keys() ?? [])];
-      expect(paths.some((name) => /trellis-before-dev/.test(name))).toBe(true);
-      expect(paths.some((name) => /trellis-check/.test(name))).toBe(true);
+      expect(paths.some((name) => /tl-before-dev/.test(name))).toBe(true);
+      expect(paths.some((name) => /tl-check/.test(name))).toBe(true);
       expect(
         paths.filter((name) =>
           /\/(agents|droids)\/trellis-(implement|check|research)\./.test(name),
@@ -68,6 +69,28 @@ describe("current-agent workflow", () => {
       }
     },
   );
+
+  it("resolves both Python command paths to the installed short entry", () => {
+    const { root } = project();
+    const result = execFileSync(pythonCmd, ["-c", `
+import json, sys
+from pathlib import Path
+sys.path.insert(0, ".trellis/scripts")
+from common.cli_adapter import CLIAdapter
+paths = {}
+for platform in sys.argv[1:]:
+    adapter = CLIAdapter("claude" if platform == "claude-code" else platform)
+    relative = adapter.get_trellis_command_path("continue")
+    assert adapter.get_commands_path(Path.cwd(), "trellis", "continue.md") == Path.cwd() / relative
+    paths[platform] = relative
+print(json.dumps(paths))
+`, ...PLATFORM_IDS], { cwd: root, encoding: "utf8" });
+    const paths = JSON.parse(result) as Record<string, string>;
+    expect(paths.copilot).toBe(".github/prompts/tl-continue.prompt.md");
+    for (const id of PLATFORM_IDS) {
+      expect(collectPlatformTemplates(id)?.has(paths[id]), id + " " + paths[id]).toBe(true);
+    }
+  });
 
   it("preserves task creation, hierarchy, start and finish without handoff manifests", () => {
     const { root, run } = project();
@@ -126,7 +149,7 @@ describe("current-agent workflow", () => {
       const { root } = project();
       for (const step of ["1.2", "1.3", "2.1", "2.2"]) {
         const output = execFileSync(
-          "python3",
+          pythonCmd,
           [
             join(root, ".trellis/scripts/get_context.py"),
             "--mode",

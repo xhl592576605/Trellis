@@ -46,51 +46,39 @@ import {
 } from "../../src/configurators/shared.js";
 
 const BUNDLED_SKILL_NAMES = [
-  "trellis-channel",
-  "trellis-feature-doc",
-  "trellis-ledger",
-  "trellis-memory",
-  "trellis-memory-model",
-  "trellis-meta",
-  "trellis-session-insight",
-  "trellis-spec-bootstrap",
+  "tl-channel",
+  "tl-feature-doc",
+  "tl-ledger",
+  "tl-memory",
+  "tl-memory-model",
+  "tl-meta",
+  "tl-session-insight",
+  "tl-spec-bootstrap",
 ];
-const BUNDLED_SKILL_NAME = "trellis-meta";
+const BUNDLED_SKILL_NAME = "tl-meta";
 
-function withShortSkills(names: string[]): string[] {
-  return names.flatMap((name) => [name, name.replace(/^trellis-/, "tl-")]).sort();
-}
-
-it("provides one short entry per existing managed skill and command on every platform", () => {
+it("ships only direct short skill and command entries on every platform", () => {
   for (const id of PLATFORM_IDS) {
     const files = collectPlatformTemplates(id);
     if (!files) throw new Error("No templates for " + id);
-    const aliases = new Set<string>();
-    for (const file of files.keys()) {
-      const skill = file.match(/^(.*\/skills\/)trellis-([\w-]+)\/SKILL\.md$/);
-      const command = file.match(/^(.*\/(?:commands|workflows|prompts)\/)(?:trellis[/-])?(?!tl-)([\w-]+)(\..+)$/);
-      const entry = skill ?? command;
-      if (!entry) continue;
-      const alias = entry[1] + "tl-" + entry[2] + (skill ? "/SKILL.md" : entry[3]);
-      expect(files.has(alias), id + " " + alias).toBe(true);
-      expect(aliases.has(alias)).toBe(false);
-      aliases.add(alias);
-      if (skill) {
-        expect(files.get(alias)).toContain("name: tl-" + skill[2]);
-        expect(files.get(alias)).toContain("../trellis-" + skill[2] + "/SKILL.md");
-      } else {
-        const original = files.get(file) ?? "";
-        const body = files.get(alias) ?? "";
-        expect(body.replace(/^name: tl-.*$/m, "name:")).toBe(original.replace(/^name: .*$/m, "name:"));
-        if (alias.endsWith(".json")) expect(JSON.parse(body)).toHaveProperty("command");
+    let skills = 0;
+    for (const [file, body] of files) {
+      if (!/\/(skills|commands|workflows|prompts)\//.test(file)) continue;
+      expect(file, id).toMatch(/\/(skills|commands|workflows|prompts)\/tl-/);
+      expect(body).not.toContain("<!-- trellis:short-alias -->");
+      if (file.endsWith("/SKILL.md")) {
+        skills++;
+        expect(body).toContain("name: " + path.basename(path.dirname(file)) + "\n");
+        expect(body).not.toContain("disable-model-invocation: true");
       }
+      if (file.endsWith(".json")) expect(JSON.parse(body)).toHaveProperty("command");
     }
-    expect(aliases.size, id).toBeGreaterThan(0);
+    expect(skills, id).toBeGreaterThan(0);
   }
 });
 
 it("installs the memory model skill and the OpenCode command at their native paths", () => {
-  const name = "trellis-memory-model/SKILL.md";
+  const name = "tl-memory-model/SKILL.md";
   const claude = collectPlatformTemplates("claude-code")?.get(
     `.claude/skills/${name}`,
   );
@@ -100,7 +88,7 @@ it("installs the memory model skill and the OpenCode command at their native pat
   );
   const opencode = collectPlatformTemplates("opencode");
   expect(opencode?.get(`.opencode/skills/${name}`)).toBe(claude);
-  expect(opencode?.get(".opencode/commands/trellis-memory-model.md")).toContain(
+  expect(opencode?.get(".opencode/commands/tl-memory-model.md")).toContain(
     "configure the opencode host",
   );
 });
@@ -111,7 +99,7 @@ const BUNDLED_REFERENCE = path.join(
   "overview.md",
 );
 const SPEC_BOOTSTRAP_REFERENCE = path.join(
-  "trellis-spec-bootstrap",
+  "tl-spec-bootstrap",
   "references",
   "spec-writing.md",
 );
@@ -126,7 +114,7 @@ function readConfiguredFile(root: string, relativePath: string): string {
 // `collectTemplates` is the single description of a platform's file set;
 // `configure` writes it. Both directions must hold, and only the forward one
 // ("every collected file is on disk") used to be asserted — which is how
-// 0.5.5 shipped `.agents/skills/trellis-start/SKILL.md` from `configureCodex`
+// 0.5.5 shipped `.agents/skills/tl-start/SKILL.md` from `configureCodex`
 // with no matching `collectTemplates` entry, leaving upgraders without the
 // file after `trellis update` (see manifests/0.5.7.json).
 // =============================================================================
@@ -353,7 +341,7 @@ describe("configurePlatform", () => {
   it("configurePlatform writes no file collectTemplates does not describe, for every platform", async () => {
     // The reverse of the assertion above. Without it, "configure writes a file
     // collectTemplates forgot" passes the suite silently — the exact failure
-    // mode that shipped in 0.5.5 (codex trellis-start).
+    // mode that shipped in 0.5.5 (codex tl-start).
     for (const id of PLATFORM_IDS) {
       const platformDir = fs.mkdtempSync(
         path.join(os.tmpdir(), `trellis-reverse-${id}-`),
@@ -465,10 +453,7 @@ describe("configurePlatform", () => {
     await configurePlatform("pi-desktop", tmpDir);
     await configurePlatform("pi-desktop", tmpDir);
     expect(fs.readFileSync(file, "utf8")).toBe("private checker");
-    const start = fs.readFileSync(path.join(root, "trellis-start/SKILL.md"), "utf8");
-    expect(start).toContain("`trellis-check`");
-    expect(start).not.toContain("`tl-check`");
-    expect(fs.existsSync(path.join(root, "trellis-check/SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "trellis-check"))).toBe(false);
   });
 
   it("configurePlatform('codex') writes shared skill templates from common source", async () => {
@@ -477,7 +462,7 @@ describe("configurePlatform", () => {
     // Codex writes shared skills under `.agents/skills/` using the neutral
     // placeholder resolver so the rendered files are byte-identical to
     // Gemini's writes for the same skill names — see issue #224 fix.
-    // `trellis-start` is included via `resolveAllAsSkillsNeutral` directly —
+    // `tl-start` is included via `resolveAllAsSkillsNeutral` directly —
     // it's the user-invocable fallback referenced by the <trellis-bootstrap>
     // notice in inject-workflow-state.py (the SessionStart hook was removed
     // for de-recursion).
@@ -490,7 +475,7 @@ describe("configurePlatform", () => {
       .sort();
 
     expect(actualNames).toEqual(
-      withShortSkills([...expected.map((s) => s.name), ...BUNDLED_SKILL_NAMES]),
+      [...expected.map((s) => s.name), ...BUNDLED_SKILL_NAMES].sort(),
     );
 
     for (const skill of expected) {
@@ -500,7 +485,7 @@ describe("configurePlatform", () => {
     }
     expect(fs.existsSync(path.join(skillsRoot, BUNDLED_REFERENCE))).toBe(true);
     expect(
-      fs.existsSync(path.join(skillsRoot, "trellis-start", "SKILL.md")),
+      fs.existsSync(path.join(skillsRoot, "tl-start", "SKILL.md")),
     ).toBe(true);
   });
 
@@ -544,7 +529,7 @@ describe("configurePlatform", () => {
       .sort();
 
     expect(actualNames).toEqual(
-      withShortSkills([...expected.map((s) => s.name), ...BUNDLED_SKILL_NAMES]),
+      [...expected.map((s) => s.name), ...BUNDLED_SKILL_NAMES].sort(),
     );
 
     for (const skill of expected) {
@@ -603,7 +588,7 @@ describe("configurePlatform", () => {
     await configurePlatform("gemini", tmpDir);
 
     // Commands as TOML
-    const commandsDir = path.join(tmpDir, ".gemini", "commands", "trellis");
+    const commandsDir = path.join(tmpDir, ".gemini", "commands");
     expect(fs.existsSync(commandsDir)).toBe(true);
     const tomlFiles = fs
       .readdirSync(commandsDir)
@@ -623,13 +608,13 @@ describe("configurePlatform", () => {
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory());
     expect(skillDirs.map((entry) => entry.name).sort()).toEqual(
-      withShortSkills([
+      [
         ...resolveSkills(AI_TOOLS.gemini.templateContext).map((skill) => skill.name),
         ...BUNDLED_SKILL_NAMES,
-      ]),
+      ].sort(),
     );
     for (const dir of skillDirs) {
-      expect(dir.name).toMatch(/^(?:trellis|tl)-/);
+      expect(dir.name).toMatch(/^tl-/);
       expect(fs.existsSync(path.join(skillsDir, dir.name, "SKILL.md"))).toBe(
         true,
       );
@@ -674,10 +659,10 @@ describe("configurePlatform", () => {
       .map((entry) => entry.name.replace(/\.md$/, ""))
       .sort();
 
-    expect(actualNames).toEqual(expected.flatMap((c) => [c.name, "tl-" + c.name]).sort());
+    expect(actualNames).toEqual(expected.map((c) => "tl-" + c.name).sort());
 
     for (const cmd of expected) {
-      const workflowPath = path.join(workflowsRoot, `${cmd.name}.md`);
+      const workflowPath = path.join(workflowsRoot, `tl-${cmd.name}.md`);
       expect(fs.existsSync(workflowPath)).toBe(true);
       expect(fs.readFileSync(workflowPath, "utf-8")).toBe(cmd.content);
     }
@@ -698,7 +683,7 @@ describe("configurePlatform", () => {
       .readdirSync(workflowsRoot)
       .filter((f) => f.endsWith(".md"));
     expect(wfFiles.sort()).toEqual(
-      resolveCommands(AI_TOOLS.devin.templateContext).flatMap(({ name }) => ["trellis-" + name + ".md", "tl-" + name + ".md"]).sort(),
+      resolveCommands(AI_TOOLS.devin.templateContext).map(({ name }) => "tl-" + name + ".md").sort(),
     );
 
     // Skills
@@ -708,10 +693,10 @@ describe("configurePlatform", () => {
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory());
     expect(skillDirs.map((entry) => entry.name).sort()).toEqual(
-      withShortSkills([
+      [
         ...resolveSkills(AI_TOOLS.devin.templateContext).map((skill) => skill.name),
         ...BUNDLED_SKILL_NAMES,
-      ]),
+      ].sort(),
     );
   });
 
@@ -733,10 +718,10 @@ describe("configurePlatform", () => {
       .filter((f) => f.endsWith(".md"))
       .sort();
     expect(actualCommandFiles).toEqual(
-      expectedCommands.flatMap((c) => [`trellis-${c.name}.md`, `tl-${c.name}.md`]).sort(),
+      expectedCommands.map((c) => `tl-${c.name}.md`).sort(),
     );
     for (const cmd of expectedCommands) {
-      const name = `trellis-${cmd.name}`;
+      const name = `tl-${cmd.name}`;
       const filePath = path.join(commandsDir, `${name}.md`);
       const actual = fs.readFileSync(filePath, "utf-8");
       expect(actual).toBe(wrapWithCommandFrontmatter(name, cmd.content));
@@ -750,7 +735,7 @@ describe("configurePlatform", () => {
       .map((e) => e.name)
       .sort();
     expect(actualSkillDirs).toEqual(
-      withShortSkills([...expectedSkills.map((s) => s.name), ...BUNDLED_SKILL_NAMES]),
+      [...expectedSkills.map((s) => s.name), ...BUNDLED_SKILL_NAMES].sort(),
     );
     for (const skill of expectedSkills) {
       const filePath = path.join(skillsDir, skill.name, "SKILL.md");
@@ -758,9 +743,9 @@ describe("configurePlatform", () => {
     }
     expect(fs.existsSync(path.join(skillsDir, BUNDLED_REFERENCE))).toBe(true);
 
-    expect(actualSkillDirs).not.toContain("trellis-finish-work");
-    expect(actualSkillDirs).not.toContain("trellis-continue");
-    expect(actualSkillDirs).not.toContain("trellis-start");
+    expect(actualSkillDirs).not.toContain("tl-finish-work");
+    expect(actualSkillDirs).not.toContain("tl-continue");
+    expect(actualSkillDirs).not.toContain("tl-start");
   });
 
   it("configurePlatform('qoder') does not include compiled artifacts", async () => {
@@ -789,23 +774,23 @@ describe("configurePlatform", () => {
     await configurePlatform("grok", tmpDir);
 
     expect(
-      fs.existsSync(path.join(tmpDir, ".grok", "commands", "trellis-start.md")),
+      fs.existsSync(path.join(tmpDir, ".grok", "commands", "tl-start.md")),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".grok", "commands", "trellis-continue.md"),
+        path.join(tmpDir, ".grok", "commands", "tl-continue.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".grok", "commands", "trellis", "start.md"),
+        path.join(tmpDir, ".grok", "commands", "start.md"),
       ),
     ).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, ".agents", "skills"))).toBe(false);
 
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".grok", "skills", "trellis-check", "SKILL.md"),
+        path.join(tmpDir, ".grok", "skills", "tl-check", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
@@ -819,7 +804,7 @@ describe("configurePlatform", () => {
     expect(fs.existsSync(path.join(tmpDir, ".grok", "agents"))).toBe(false);
 
     const templates = collectPlatformTemplates("grok");
-    expect(templates?.has(".grok/commands/trellis-start.md")).toBe(true);
+    expect(templates?.has(".grok/commands/tl-start.md")).toBe(true);
     expect(templates?.has(".grok/commands/trellis/start.md")).toBe(false);
     expect(
       [...(templates?.keys() ?? [])].some((key) =>
@@ -834,17 +819,17 @@ describe("configurePlatform", () => {
     await configurePlatform("snow", tmpDir);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".snow", "skills", "trellis-check", "SKILL.md"),
+        path.join(tmpDir, ".snow", "skills", "tl-check", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".snow", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".snow", "skills", "tl-start", "SKILL.md"),
       ),
     ).toBe(false);
     const command = JSON.parse(
       fs.readFileSync(
-        path.join(tmpDir, ".snow", "commands", "trellis-continue.json"),
+        path.join(tmpDir, ".snow", "commands", "tl-continue.json"),
         "utf-8",
       ),
     ) as { type: string; location: string; command: string };
@@ -888,25 +873,25 @@ describe("configurePlatform", () => {
   it("configurePlatform('dsh') writes shared + dsh-private skills and the operator guide", async () => {
     await configurePlatform("dsh", tmpDir);
 
-    // hasHooks=false → trellis-start stays as a user-invocable dsh skill
+    // hasHooks=false → tl-start stays as a user-invocable dsh skill
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".dsh", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".dsh", "skills", "tl-start", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".dsh", "skills", "trellis-continue", "SKILL.md"),
+        path.join(tmpDir, ".dsh", "skills", "tl-continue", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".dsh", "skills", "trellis-finish-work", "SKILL.md"),
+        path.join(tmpDir, ".dsh", "skills", "tl-finish-work", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.readFileSync(
-        path.join(tmpDir, ".dsh", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".dsh", "skills", "tl-start", "SKILL.md"),
         "utf-8",
       ),
     ).toContain("--platform dsh");
@@ -914,12 +899,12 @@ describe("configurePlatform", () => {
     // Shared workflow skills land in .agents/skills/, entry skills stay private
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-check", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "tl-check", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "tl-start", "SKILL.md"),
       ),
     ).toBe(false);
 
@@ -944,37 +929,37 @@ describe("configurePlatform", () => {
 
     const expectedPrivateSkills = resolveSkills(AI_TOOLS.zcode.templateContext);
     const expectedCheck = expectedPrivateSkills.find(
-      (skill) => skill.name === "trellis-check",
+      (skill) => skill.name === "tl-check",
     );
     if (!expectedCheck) {
-      throw new Error("Expected ZCode private skills to include trellis-check");
+      throw new Error("Expected ZCode private skills to include tl-check");
     }
 
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".zcode", "commands", "trellis", "start.md"),
+        path.join(tmpDir, ".zcode", "commands", "start.md"),
       ),
     ).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, ".agents", "skills"))).toBe(false);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "tl-start", "SKILL.md"),
       ),
     ).toBe(false);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-continue", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "tl-continue", "SKILL.md"),
       ),
     ).toBe(false);
 
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".zcode", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".zcode", "skills", "tl-start", "SKILL.md"),
       ),
     ).toBe(false);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".zcode", "skills", "trellis-continue", "SKILL.md"),
+        path.join(tmpDir, ".zcode", "skills", "tl-continue", "SKILL.md"),
       ),
     ).toBe(false);
     expect(
@@ -983,19 +968,19 @@ describe("configurePlatform", () => {
           tmpDir,
           ".zcode",
           "skills",
-          "trellis-finish-work",
+          "tl-finish-work",
           "SKILL.md",
         ),
       ),
     ).toBe(false);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".zcode", "skills", "trellis-check", "SKILL.md"),
+        path.join(tmpDir, ".zcode", "skills", "tl-check", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.readFileSync(
-        path.join(tmpDir, ".zcode", "skills", "trellis-check", "SKILL.md"),
+        path.join(tmpDir, ".zcode", "skills", "tl-check", "SKILL.md"),
         "utf-8",
       ),
     ).toBe(replacePythonCommandLiterals(expectedCheck.content));
@@ -1028,20 +1013,20 @@ describe("configurePlatform", () => {
         key.startsWith(".agents/skills/"),
       ),
     ).toBe(false);
-    expect(templates?.has(".agents/skills/trellis-start/SKILL.md")).toBe(false);
-    expect(templates?.has(".agents/skills/trellis-continue/SKILL.md")).toBe(
+    expect(templates?.has(".agents/skills/tl-start/SKILL.md")).toBe(false);
+    expect(templates?.has(".agents/skills/tl-continue/SKILL.md")).toBe(
       false,
     );
-    expect(templates?.has(".agents/skills/trellis-check/SKILL.md")).toBe(false);
-    expect(templates?.has(".zcode/skills/trellis-start/SKILL.md")).toBe(false);
-    expect(templates?.has(".zcode/skills/trellis-continue/SKILL.md")).toBe(
+    expect(templates?.has(".agents/skills/tl-check/SKILL.md")).toBe(false);
+    expect(templates?.has(".zcode/skills/tl-start/SKILL.md")).toBe(false);
+    expect(templates?.has(".zcode/skills/tl-continue/SKILL.md")).toBe(
       false,
     );
-    expect(templates?.has(".zcode/skills/trellis-finish-work/SKILL.md")).toBe(
+    expect(templates?.has(".zcode/skills/tl-finish-work/SKILL.md")).toBe(
       false,
     );
-    expect(templates?.has(".zcode/skills/trellis-check/SKILL.md")).toBe(true);
-    expect(templates?.has(".zcode/skills/trellis-meta/SKILL.md")).toBe(true);
+    expect(templates?.has(".zcode/skills/tl-check/SKILL.md")).toBe(true);
+    expect(templates?.has(".zcode/skills/tl-meta/SKILL.md")).toBe(true);
     expect(templates?.has(".zcode/agents/trellis-implement.md")).toBe(false);
     expect(templates?.has(".zcode/agents/trellis-check.md")).toBe(false);
     expect(templates?.has(".zcode/agents/trellis-research.md")).toBe(false);
@@ -1059,7 +1044,7 @@ describe("configurePlatform", () => {
     await configurePlatform("codebuddy", tmpDir);
 
     const expected = resolveCommands(AI_TOOLS.codebuddy.templateContext);
-    const commandsDir = path.join(tmpDir, ".codebuddy", "commands", "trellis");
+    const commandsDir = path.join(tmpDir, ".codebuddy", "commands");
     expect(fs.existsSync(commandsDir)).toBe(true);
 
     const actualFiles = fs
@@ -1068,11 +1053,11 @@ describe("configurePlatform", () => {
       .map((f) => f.replace(".md", ""))
       .sort();
 
-    expect(actualFiles).toEqual(expected.map((c) => c.name).sort());
+    expect(actualFiles).toEqual(expected.map((c) => "tl-" + c.name).sort());
 
     for (const cmd of expected) {
       const content = fs.readFileSync(
-        path.join(commandsDir, `${cmd.name}.md`),
+        path.join(commandsDir, `tl-${cmd.name}.md`),
         "utf-8",
       );
       expect(content).toBe(cmd.content);
@@ -1135,7 +1120,7 @@ describe("configurePlatform", () => {
       .readdirSync(promptsDir)
       .filter((f) => f.endsWith(".prompt.md"));
     expect(promptFiles.sort()).toEqual(
-      resolveCommands(AI_TOOLS.copilot.templateContext).flatMap(({ name }) => [name + ".prompt.md", "tl-" + name + ".prompt.md"]).sort(),
+      resolveCommands(AI_TOOLS.copilot.templateContext).map(({ name }) => "tl-" + name + ".prompt.md").sort(),
     );
 
     // Skills
@@ -1145,10 +1130,10 @@ describe("configurePlatform", () => {
       .readdirSync(skillsDir, { withFileTypes: true })
       .filter((e) => e.isDirectory());
     expect(skillDirs.map((entry) => entry.name).sort()).toEqual(
-      withShortSkills([
+      [
         ...resolveSkills(AI_TOOLS.copilot.templateContext).map((skill) => skill.name),
         ...BUNDLED_SKILL_NAMES,
-      ]),
+      ].sort(),
     );
   });
 
@@ -1269,7 +1254,7 @@ describe("configurePlatform", () => {
   it("configurePlatform('droid') creates .factory/commands/trellis directory", async () => {
     await configurePlatform("droid", tmpDir);
     expect(
-      fs.existsSync(path.join(tmpDir, ".factory", "commands", "trellis")),
+      fs.existsSync(path.join(tmpDir, ".factory", "commands")),
     ).toBe(true);
   });
 
@@ -1280,24 +1265,21 @@ describe("configurePlatform", () => {
       tmpDir,
       ".factory",
       "commands",
-      "trellis",
-      "start.md",
+      "tl-start.md",
     );
     expect(fs.existsSync(startPath)).toBe(false);
     const finishPath = path.join(
       tmpDir,
       ".factory",
       "commands",
-      "trellis",
-      "finish-work.md",
+      "tl-finish-work.md",
     );
     expect(fs.existsSync(finishPath)).toBe(true);
     const continuePath = path.join(
       tmpDir,
       ".factory",
       "commands",
-      "trellis",
-      "continue.md",
+      "tl-continue.md",
     );
     expect(fs.existsSync(continuePath)).toBe(true);
     // Skills (SKILL.md with frontmatter)
@@ -1305,13 +1287,13 @@ describe("configurePlatform", () => {
       tmpDir,
       ".factory",
       "skills",
-      "trellis-check",
+      "tl-check",
       "SKILL.md",
     );
     expect(fs.existsSync(skillPath)).toBe(true);
     const content = fs.readFileSync(skillPath, "utf-8");
     expect(content.startsWith("---\n")).toBe(true);
-    expect(content).toContain("name: trellis-check");
+    expect(content).toContain("name: tl-check");
   });
 
   it("configurePlatform('pi') creates extension-backed Pi assets", async () => {
@@ -1320,18 +1302,18 @@ describe("configurePlatform", () => {
     expect(fs.existsSync(path.join(tmpDir, ".pi", "settings.json"))).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".pi", "prompts", "trellis-finish-work.md"),
+        path.join(tmpDir, ".pi", "prompts", "tl-finish-work.md"),
       ),
     ).toBe(true);
     expect(
-      fs.existsSync(path.join(tmpDir, ".pi", "prompts", "trellis-continue.md")),
+      fs.existsSync(path.join(tmpDir, ".pi", "prompts", "tl-continue.md")),
     ).toBe(true);
     expect(
-      fs.existsSync(path.join(tmpDir, ".pi", "prompts", "trellis-start.md")),
+      fs.existsSync(path.join(tmpDir, ".pi", "prompts", "tl-start.md")),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-check", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "tl-check", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
@@ -1436,28 +1418,28 @@ describe("configurePlatform", () => {
   it("collectPlatformTemplates('pi') maps prompts, skills, agents, extension, and settings", () => {
     const templates = collectPlatformTemplates("pi");
     expect(templates).toBeInstanceOf(Map);
-    expect(templates?.get(".pi/prompts/trellis-start.md")).toBeDefined();
-    expect(templates?.get(".pi/prompts/trellis-finish-work.md")).toBeDefined();
-    expect(templates?.get(".pi/prompts/trellis-continue.md")).toBeDefined();
-    expect(templates?.get(".pi/prompts/trellis-ledger.md")).toContain(
+    expect(templates?.get(".pi/prompts/tl-start.md")).toBeDefined();
+    expect(templates?.get(".pi/prompts/tl-finish-work.md")).toBeDefined();
+    expect(templates?.get(".pi/prompts/tl-continue.md")).toBeDefined();
+    expect(templates?.get(".pi/prompts/tl-ledger.md")).toContain(
       "tl-ledger",
     );
     expect(
       templates?.has(
-        ".agents/skills/trellis-ledger/references/fetch-script.md",
+        ".agents/skills/tl-ledger/references/fetch-script.md",
       ),
     ).toBe(true);
     expect(
-      templates?.get(".agents/skills/trellis-check/SKILL.md"),
+      templates?.get(".agents/skills/tl-check/SKILL.md"),
     ).toBeDefined();
     expect(
       templates?.get(
-        ".agents/skills/trellis-meta/references/local-architecture/overview.md",
+        ".agents/skills/tl-meta/references/local-architecture/overview.md",
       ),
     ).toBeDefined();
     expect(
       templates?.get(
-        ".agents/skills/trellis-spec-bootstrap/references/spec-writing.md",
+        ".agents/skills/tl-spec-bootstrap/references/spec-writing.md",
       ),
     ).toBeDefined();
     expect(templates?.get(".pi/agents/trellis-implement.md")).toBeUndefined();
@@ -1469,18 +1451,18 @@ describe("configurePlatform", () => {
     );
   });
 
-  it("collectPlatformTemplates('droid') maps commands under .factory/commands/trellis/", () => {
+  it("collectPlatformTemplates('droid') maps commands under .factory/commands/tl-", () => {
     const templates = collectPlatformTemplates("droid");
     expect(templates).toBeInstanceOf(Map);
     // Droid is agent-capable → start.md not emitted.
     expect(
-      templates?.get(".factory/commands/trellis/start.md"),
+      templates?.get(".factory/commands/tl-start.md"),
     ).toBeUndefined();
     expect(
-      templates?.get(".factory/commands/trellis/finish-work.md"),
+      templates?.get(".factory/commands/tl-finish-work.md"),
     ).toBeDefined();
     expect(
-      templates?.get(".factory/commands/trellis/continue.md"),
+      templates?.get(".factory/commands/tl-continue.md"),
     ).toBeDefined();
   });
 
@@ -1524,11 +1506,11 @@ describe("configurePlatform", () => {
     const templates = collectPlatformTemplates("copilot");
     expect(templates).toBeInstanceOf(Map);
     // Copilot is agent-capable → start.prompt.md not emitted.
-    expect(templates?.get(".github/prompts/start.prompt.md")).toBeUndefined();
+    expect(templates?.get(".github/prompts/tl-start.prompt.md")).toBeUndefined();
     expect(
-      templates?.get(".github/prompts/finish-work.prompt.md"),
+      templates?.get(".github/prompts/tl-finish-work.prompt.md"),
     ).toBeDefined();
-    expect(templates?.get(".github/prompts/continue.prompt.md")).toBeDefined();
+    expect(templates?.get(".github/prompts/tl-continue.prompt.md")).toBeDefined();
     expect(templates?.get(".github/copilot/hooks.json")).toBe(
       resolvePlaceholders(getCopilotHooksConfig()),
     );

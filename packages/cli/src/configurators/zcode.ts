@@ -35,9 +35,9 @@ export function collectZcodeTemplates(): Map<string, string> {
     files.set(filePath, content);
   }
 
-  // 2. Commands → .zcode/commands/trellis/
+  // 2. Commands → .zcode/commands/tl-
   for (const cmd of resolveCommands(ctx)) {
-    files.set(`.zcode/commands/trellis/${cmd.name}.md`, cmd.content);
+    files.set(`.zcode/commands/tl-${cmd.name}.md`, cmd.content);
   }
 
   // 4. Shared hook scripts → .zcode/hooks/.

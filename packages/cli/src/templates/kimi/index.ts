@@ -4,8 +4,8 @@
  * Kimi Code is a class-2 pull-based platform:
  * - Workflow/bundled skills go to the shared `.agents/skills/` root via the
  *   neutral resolver (byte-identical to Codex/Gemini/Pi writes).
- * - User-invocable entry points (`trellis-start` / `trellis-continue` /
- *   `trellis-finish-work`, invoked as `/skill:trellis-<name>`) and the Trellis
+ * - User-invocable entry points (`tl-start` / `tl-continue` /
+ *   `tl-finish-work`, invoked as `/skill:tl-<name>`) and the Trellis
  *   agent prompts live under `.kimi-code/skills/<name>/SKILL.md`.
  * - The same agent prompts are also installed as project-level custom
  *   sub-agent definitions under `.kimi-code/agents/<name>.md`.

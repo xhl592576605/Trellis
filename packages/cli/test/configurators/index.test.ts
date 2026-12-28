@@ -71,13 +71,13 @@ describe("isManagedPath", () => {
     expect(isManagedPath(".codex/agents/check.toml")).toBe(true);
     expect(isManagedPath(".agent/workflows/start.md")).toBe(true);
     expect(isManagedPath(".kiro/skills/start/SKILL.md")).toBe(true);
-    expect(isManagedPath(".devin/workflows/trellis-start.md")).toBe(true);
-    expect(isManagedPath(".github/prompts/start.prompt.md")).toBe(true);
+    expect(isManagedPath(".devin/workflows/tl-start.md")).toBe(true);
+    expect(isManagedPath(".github/prompts/tl-start.prompt.md")).toBe(true);
     expect(isManagedPath(".github/copilot/hooks/session-start.py")).toBe(true);
     expect(isManagedPath(".github/hooks/trellis.json")).toBe(true);
     expect(isManagedPath(".pi/extensions/trellis/index.ts")).toBe(true);
-    expect(isManagedPath(".pi/prompts/trellis-continue.md")).toBe(true);
-    expect(isManagedPath(".dsh/skills/trellis-start/SKILL.md")).toBe(true);
+    expect(isManagedPath(".pi/prompts/tl-continue.md")).toBe(true);
+    expect(isManagedPath(".dsh/skills/tl-start/SKILL.md")).toBe(true);
   });
 
   // Positive: exact match (startsWith(d + "/") = false, === d = true)
@@ -146,7 +146,7 @@ describe("isManagedPath", () => {
     expect(isManagedPath(".codex\\agents\\check.toml")).toBe(true);
     expect(isManagedPath(".agent\\workflows\\start.md")).toBe(true);
     expect(isManagedPath(".kiro\\skills\\start\\SKILL.md")).toBe(true);
-    expect(isManagedPath(".devin\\workflows\\trellis-start.md")).toBe(true);
+    expect(isManagedPath(".devin\\workflows\\tl-start.md")).toBe(true);
     expect(isManagedPath(".github\\prompts\\start.prompt.md")).toBe(true);
     expect(isManagedPath(".github\\copilot\\hooks\\session-start.py")).toBe(
       true,
@@ -376,18 +376,18 @@ describe("collectPlatformTemplates", () => {
     for (const [id, skillRoot] of Object.entries(SKILL_ROOTS)) {
       const result = collectPlatformTemplates(id as AITool);
       expect(result, `${id} should have template tracking`).toBeInstanceOf(Map);
-      expect(result?.has(`${skillRoot}/trellis-meta/SKILL.md`)).toBe(true);
+      expect(result?.has(`${skillRoot}/tl-meta/SKILL.md`)).toBe(true);
       expect(
         result?.has(
-          `${skillRoot}/trellis-meta/references/local-architecture/overview.md`,
+          `${skillRoot}/tl-meta/references/local-architecture/overview.md`,
         ),
       ).toBe(true);
-      expect(result?.has(`${skillRoot}/trellis-spec-bootstrap/SKILL.md`)).toBe(
+      expect(result?.has(`${skillRoot}/tl-spec-bootstrap/SKILL.md`)).toBe(
         true,
       );
       expect(
         result?.has(
-          `${skillRoot}/trellis-spec-bootstrap/references/spec-writing.md`,
+          `${skillRoot}/tl-spec-bootstrap/references/spec-writing.md`,
         ),
       ).toBe(true);
     }
@@ -412,9 +412,9 @@ describe("collectPlatformTemplates", () => {
     const result = collectPlatformTemplates("copilot");
     expect(result).toBeInstanceOf(Map);
     // Copilot is agent-capable → start.prompt.md is not generated.
-    expect(result?.has(".github/prompts/start.prompt.md")).toBe(false);
-    expect(result?.has(".github/prompts/finish-work.prompt.md")).toBe(true);
-    expect(result?.has(".github/prompts/continue.prompt.md")).toBe(true);
+    expect(result?.has(".github/prompts/tl-start.prompt.md")).toBe(false);
+    expect(result?.has(".github/prompts/tl-finish-work.prompt.md")).toBe(true);
+    expect(result?.has(".github/prompts/tl-continue.prompt.md")).toBe(true);
     expect(result?.has(COPILOT_INSTRUCTIONS_PATH)).toBe(true);
     expect(result?.has(".github/copilot/hooks.json")).toBe(true);
     expect(result?.has(".github/hooks/trellis.json")).toBe(true);
@@ -423,8 +423,8 @@ describe("collectPlatformTemplates", () => {
   it("pi collectTemplates includes prompts, agents, extension, and settings", () => {
     const result = collectPlatformTemplates("pi");
     expect(result).toBeInstanceOf(Map);
-    expect(result?.has(".pi/prompts/trellis-start.md")).toBe(true);
-    expect(result?.has(".pi/prompts/trellis-finish-work.md")).toBe(true);
+    expect(result?.has(".pi/prompts/tl-start.md")).toBe(true);
+    expect(result?.has(".pi/prompts/tl-finish-work.md")).toBe(true);
     expect(result?.has(".pi/agents/trellis-implement.md")).toBe(false);
     expect(result?.has(".pi/extensions/trellis/index.ts")).toBe(true);
     expect(result?.has(".pi/settings.json")).toBe(true);
@@ -438,16 +438,16 @@ describe("collectPlatformTemplates", () => {
         key.startsWith(".agents/skills/"),
       ),
     ).toBe(false);
-    expect(result?.has(".agents/skills/trellis-check/SKILL.md")).toBe(false);
-    expect(result?.has(".agents/skills/trellis-start/SKILL.md")).toBe(false);
-    expect(result?.has(".zcode/skills/trellis-start/SKILL.md")).toBe(false);
-    expect(result?.has(".zcode/skills/trellis-continue/SKILL.md")).toBe(false);
-    expect(result?.has(".zcode/skills/trellis-finish-work/SKILL.md")).toBe(
+    expect(result?.has(".agents/skills/tl-check/SKILL.md")).toBe(false);
+    expect(result?.has(".agents/skills/tl-start/SKILL.md")).toBe(false);
+    expect(result?.has(".zcode/skills/tl-start/SKILL.md")).toBe(false);
+    expect(result?.has(".zcode/skills/tl-continue/SKILL.md")).toBe(false);
+    expect(result?.has(".zcode/skills/tl-finish-work/SKILL.md")).toBe(
       false,
     );
-    expect(result?.has(".zcode/skills/trellis-before-dev/SKILL.md")).toBe(true);
-    expect(result?.has(".zcode/skills/trellis-check/SKILL.md")).toBe(true);
-    expect(result?.has(".zcode/commands/trellis/start.md")).toBe(false);
+    expect(result?.has(".zcode/skills/tl-before-dev/SKILL.md")).toBe(true);
+    expect(result?.has(".zcode/skills/tl-check/SKILL.md")).toBe(true);
+    expect(result?.has(".zcode/commands/tl-start.md")).toBe(false);
     expect(result?.has(".zcode/agents/trellis-implement.md")).toBe(false);
     expect(result?.has(".zcode/agents/trellis-check.md")).toBe(false);
     expect(result?.has(".zcode/agents/trellis-research.md")).toBe(false);
@@ -461,11 +461,11 @@ describe("collectPlatformTemplates", () => {
         key.startsWith(".agents/skills/"),
       ),
     ).toBe(false);
-    expect(result?.has(".grok/commands/trellis-start.md")).toBe(true);
-    expect(result?.has(".grok/commands/trellis-continue.md")).toBe(true);
+    expect(result?.has(".grok/commands/tl-start.md")).toBe(true);
+    expect(result?.has(".grok/commands/tl-continue.md")).toBe(true);
     expect(result?.has(".grok/commands/trellis/start.md")).toBe(false);
-    expect(result?.has(".grok/skills/trellis-check/SKILL.md")).toBe(true);
-    expect(result?.has(".grok/skills/trellis-before-dev/SKILL.md")).toBe(true);
+    expect(result?.has(".grok/skills/tl-check/SKILL.md")).toBe(true);
+    expect(result?.has(".grok/skills/tl-before-dev/SKILL.md")).toBe(true);
     expect(result?.has(".grok/agents/trellis-implement.md")).toBe(false);
     expect(result?.has(".grok/agents/trellis-check.md")).toBe(false);
     expect(result?.has(".grok/agents/trellis-research.md")).toBe(false);
@@ -475,23 +475,23 @@ describe("collectPlatformTemplates", () => {
     const result = collectPlatformTemplates("kimi");
     expect(result).toBeInstanceOf(Map);
     // Shared neutral skills
-    expect(result?.has(".agents/skills/trellis-check/SKILL.md")).toBe(true);
-    expect(result?.has(".agents/skills/trellis-before-dev/SKILL.md")).toBe(
+    expect(result?.has(".agents/skills/tl-check/SKILL.md")).toBe(true);
+    expect(result?.has(".agents/skills/tl-before-dev/SKILL.md")).toBe(
       true,
     );
-    expect(result?.has(".agents/skills/trellis-meta/SKILL.md")).toBe(true);
+    expect(result?.has(".agents/skills/tl-meta/SKILL.md")).toBe(true);
     // Kimi-private entry points + agent prompts
-    expect(result?.has(".kimi-code/skills/trellis-start/SKILL.md")).toBe(true);
-    expect(result?.has(".kimi-code/skills/trellis-continue/SKILL.md")).toBe(
+    expect(result?.has(".kimi-code/skills/tl-start/SKILL.md")).toBe(true);
+    expect(result?.has(".kimi-code/skills/tl-continue/SKILL.md")).toBe(
       true,
     );
-    expect(result?.has(".kimi-code/skills/trellis-finish-work/SKILL.md")).toBe(
+    expect(result?.has(".kimi-code/skills/tl-finish-work/SKILL.md")).toBe(
       true,
     );
     expect(result?.has(".kimi-code/skills/trellis-implement/SKILL.md")).toBe(
       false,
     );
-    expect(result?.has(".kimi-code/skills/trellis-check/SKILL.md")).toBe(false);
+    expect(result?.has(".kimi-code/skills/tl-check/SKILL.md")).toBe(false);
     expect(result?.has(".kimi-code/skills/trellis-research/SKILL.md")).toBe(
       false,
     );

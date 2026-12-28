@@ -202,7 +202,7 @@ describe.skipIf(process.platform === "win32")(
       fs.mkdirSync(path.join(code, "src"));
       expect(py(path.join(code, "src"), "get_context.py")).toContain(task);
       const prompt = fs.readFileSync(
-        path.join(code, ".pi/prompts/trellis-continue.md"),
+        path.join(code, ".pi/prompts/tl-continue.md"),
         "utf8",
       );
       const continuation = prompt

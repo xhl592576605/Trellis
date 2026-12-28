@@ -33,25 +33,27 @@ function escapeXml(text) {
 
 // Recognize only the host catalog (raw PD or the formatted Prompt Policy
 // catalog). Mentions in project instructions do not register a Skill ID.
-function withProjectSkills(prompt, skills) {
+function withProjectSkills(prompt, cwd) {
+  const skills = projectSkills(cwd);
   if (!skills.length) return prompt;
   const raw = prompt.match(/(?:^|\n\n)# Skills\n\nPlugins have taught you the following skills\.[^\n]*((?:\n\n- `[^`\n]+` — [^\n]+)*)/);
-  const formatted = !raw && prompt.match(/(?:^|\n\n)<skills>\n[^<]*<available_skills>\n([\s\S]*?)\n<\/available_skills>\n(?=<\/skills>)/);
+  const formatted = !raw && prompt.match(/(?:^|\n\n)<skills>\n[^<]*<available_skills>\n([\s\S]*?)\n<\/available_skills>\n/);
   const ids = new Set();
   if (raw) for (const m of raw[1].matchAll(/^- `([^`]+)` — /gm)) ids.add(m[1]);
   if (formatted) for (const m of formatted[1].matchAll(/^    <id>([^<]+)<\/id>$/gm)) ids.add(m[1]);
-  const files = skills.filter(skill => !ids.has(skill.name) && !ids.has(skill.alias));
+  const files = skills.filter(skill => !ids.has(skill.name));
   if (!files.length) return prompt;
   const catalog = [
     '<project_skills>',
     'File-only skills: use Read with the absolute location for a matching file, once per task. Resolve references relative to its directory.',
-    ...files.map(s => '  <skill>\n    <name>' + (s.alias || s.name) + '</name>\n    <description>' + escapeXml(s.description) +
+    ...files.map(s => '  <skill>\n    <name>' + s.name + '</name>\n    <description>' + escapeXml(s.description) +
       '</description>\n    <location>' + escapeXml(s.file) + '</location>\n  </skill>'),
     '</project_skills>',
   ].join('\n');
+  if (prompt.includes(catalog)) return prompt;
   if (formatted) {
-    const end = formatted.index + formatted[0].length;
-    return prompt.slice(0, end) + '\n' + catalog + '\n' + prompt.slice(end);
+    const catalogEnd = formatted.index + formatted[0].length;
+    return prompt.slice(0, catalogEnd) + '\n' + catalog + '\n' + prompt.slice(catalogEnd);
   }
   // Prompt Policy omits <skills> entirely when PD has no registered skills.
   if (!raw && prompt.includes('\n</rules>\n\n') && !prompt.includes('\n<skills>\n')) {
@@ -69,7 +71,7 @@ export function projectSkills(cwd) {
     if (!inside(project, root)) return [];
     const result = [];
     const entries = readdirSync(root, { withFileTypes: true });
-    const occupied = new Set(entries.map(entry => entry.name));
+    const names = new Set(entries.map(entry => entry.name));
     for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name)).slice(0, 256)) {
       if (!entry.isDirectory() || !/^[a-z][a-z0-9-]{0,79}$/.test(entry.name)) continue;
       try {
@@ -78,20 +80,14 @@ export function projectSkills(cwd) {
         const file = realpathSync(candidate);
         if (!inside(root, file) || !statSync(file).isFile() || statSync(file).size > 128 * 1024) continue;
         const body = readFileSync(file, 'utf8');
-        result.push({ name: entry.name, file, forward: body.includes('<!-- trellis:short-alias -->'), description: skillDescription(body, entry.name) });
-        if (result.length >= 128) break;
+        // Older installations may still contain both legacy bodies and short stubs.
+        if (entry.name.startsWith('trellis-') && names.has('tl-' + entry.name.slice(8))) continue;
+        if (body.includes('<!-- trellis:short-alias -->')) continue;
+        result.push({ name: entry.name, file, description: skillDescription(body, entry.name) });
+        if (result.length >= 64) break;
       } catch { /* An unavailable skill does not hide the other skills. */ }
     }
-    // Managed short entries forward to the existing project file. Keep a
-    // user-owned collision independent, even when its suffix matches.
-    const names = new Set(result.map(skill => skill.name));
-    return result.flatMap(skill => {
-      if (skill.name.startsWith('tl-') && names.has('trellis-' + skill.name.slice(3)) && skill.forward) return [];
-      if (!skill.name.startsWith('trellis-')) return [skill];
-      const alias = 'tl-' + skill.name.slice(8);
-      if (occupied.has(alias) && !result.some(other => other.name === alias && other.forward)) return [skill];
-      return [{ ...skill, alias }];
-    }).slice(0, 64);
+    return result;
   } catch { return []; }
 }
 
@@ -298,31 +294,27 @@ export default function extension(pi) {
   let active = null;
   pi.on('session_start', (_event, ctx) => {
     for (const skill of projectSkills(ctx.cwd)) {
-      const legacy = 'desktop-' + skill.name;
-      const register = name => {
-        if (registered.has(name)) return;
-        if (pi.getCommands?.()?.some(command => command.name === name)) {
-          ctx.ui?.notify?.('Command /' + name + ' already exists. Preserving its owner.', 'warning');
-          return;
-        }
-        pi.registerCommand(name, {
-          description: skill.description,
-          handler: async (args, context) => {
-            const current = projectSkills(context.cwd).find(s => s.name === skill.name && (name === legacy || s.alias === name));
-            if (!current) { context.ui?.notify?.('Project skill is no longer available.', 'warning'); return; }
-            await pi.sendUserMessage('Read the project skill at ' + current.file + ' using Read. Follow its instructions and resolve references relative to its directory. User request: ' + args);
-          },
-        });
-        registered.add(name);
-      };
-      if (skill.alias) register(skill.alias);
-      register(legacy);
+      const name = skill.name.startsWith('tl-') ? skill.name : 'desktop-' + skill.name;
+      if (registered.has(name)) continue;
+      if (pi.getCommands?.()?.some(command => command.name === name)) {
+        ctx.ui?.notify?.('Command /' + name + ' already exists. Preserving its owner.', 'warning');
+        continue;
+      }
+      pi.registerCommand(name, {
+        description: skill.description,
+        handler: async (args, context) => {
+          const current = projectSkills(context.cwd).find(s => s.name === skill.name);
+          if (!current) { context.ui?.notify?.('Project skill is no longer available.', 'warning'); return; }
+          await pi.sendUserMessage('Read the project skill at ' + current.file + ' using Read. Follow its instructions and resolve references relative to its directory. User request: ' + args);
+        },
+      });
+      registered.add(name);
     }
   });
   pi.on('before_agent_start', async (event, ctx) => {
     active = null;
     if (!ctx.cwd) return;
-    const base = withProjectSkills(event.systemPrompt, projectSkills(ctx.cwd));
+    const base = withProjectSkills(event.systemPrompt, ctx.cwd);
     if (!existsSync(join(ctx.cwd, '.treills.conf.json'))) {
       if (base !== event.systemPrompt) return {systemPrompt: base};
       return;

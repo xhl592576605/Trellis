@@ -90,10 +90,10 @@ export function collectOpenCodeTemplates(): Map<string, string> {
   files.set(".opencode/lib/memory-launcher.js", getMemoryLauncher());
   const ctx = AI_TOOLS.opencode.templateContext;
   for (const cmd of resolveCommands(ctx)) {
-    files.set(`.opencode/commands/trellis/${cmd.name}.md`, cmd.content);
+    files.set(`.opencode/commands/tl-${cmd.name}.md`, cmd.content);
   }
   files.set(
-    ".opencode/commands/trellis-memory-model.md",
+    ".opencode/commands/tl-memory-model.md",
     "---\ndescription: Configure the Trellis memory extraction model\n---\nLoad the tl-memory-model skill and configure the opencode host.\n\nUser arguments: $ARGUMENTS\n",
   );
   for (const [filePath, content] of collectSkillTemplates(

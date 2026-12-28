@@ -28,10 +28,10 @@ export function collectGrokTemplates(): Map<string, string> {
     files.set(filePath, content);
   }
 
-  // 2. Commands → flat .grok/commands/trellis-<name>.md
+  // 2. Commands → flat .grok/commands/tl-<name>.md
   //    Grok discovers slash commands as flat *.md under commands/ (stem = name).
   for (const cmd of resolveCommands(ctx)) {
-    files.set(`.grok/commands/trellis-${cmd.name}.md`, cmd.content);
+    files.set(`.grok/commands/tl-${cmd.name}.md`, cmd.content);
   }
 
   return files;

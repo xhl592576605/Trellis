@@ -1,0 +1,9 @@
+{
+  "version": "0.11.0",
+  "description": "Use only tl-* names for Trellis skills and commands",
+  "breaking": true,
+  "recommendMigrate": false,
+  "changelog": "- Skills and commands now use only tl-* names. Each short skill contains the instructions and resources directly. Long skill IDs and command aliases have been removed.\n- Normal updates replace forwarding stubs and retire verified managed copies after installing the short entries. Customized or unverified files are preserved.\n- PI-Desktop plugin 0.1.14 registers one command per project skill. Terminal commands trellis and tl are unchanged.",
+  "migrationGuide": "Upgrade the CLI and run trellis update in each checkout. Review conflicts and manually merge customizations before retiring unverified old files. Replace trellis-check with tl-check and /trellis:continue or /desktop-trellis-continue with /tl-continue in saved prompts. For PI-Desktop, install the bundled 0.1.14 plugin, fully quit the app, and start a new session.",
+  "migrations": []
+}

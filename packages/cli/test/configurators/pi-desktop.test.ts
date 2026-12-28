@@ -12,11 +12,11 @@ describe("PI-Desktop platform templates", () => {
       [...files.keys()].every((file) => file.startsWith(".pi-desktop/")),
     ).toBe(true);
     for (const name of ["start", "continue", "finish-work", "check", "meta"]) {
-      expect(files.has(`.pi-desktop/skills/trellis-${name}/SKILL.md`)).toBe(
+      expect(files.has(`.pi-desktop/skills/tl-${name}/SKILL.md`)).toBe(
         true,
       );
     }
-    expect(files.get(".pi-desktop/skills/trellis-start/SKILL.md")).toContain(
+    expect(files.get(".pi-desktop/skills/tl-start/SKILL.md")).toContain(
       "pi-desktop",
     );
   });

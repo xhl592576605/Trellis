@@ -16,7 +16,7 @@ import type { TemplateContext } from "../../src/types/ai-tools.js";
 // ---------------------------------------------------------------------------
 
 const claudeCtx: TemplateContext = {
-  cmdRefPrefix: "/trellis:",
+  cmdRefPrefix: "/",
   executorAI: "Bash scripts or Task calls",
   userActionLabel: "Slash commands",
   agentCapable: true,
@@ -34,7 +34,7 @@ const codexCtx: TemplateContext = {
 };
 
 const cursorCtx: TemplateContext = {
-  cmdRefPrefix: "/trellis-",
+  cmdRefPrefix: "/",
   executorAI: "Bash scripts or file reads",
   userActionLabel: "Slash commands",
   agentCapable: false,
@@ -597,9 +597,9 @@ describe("wrapWithOmpFrontmatter", () => {
     expect(result).toContain("Wrap up the current session.");
   });
 
-  it("strips trellis- prefix before looking up description", () => {
+  it("strips tl- prefix before looking up description", () => {
     const content = "# Continue Current Task\n\nBody text.";
-    const result = wrapWithOmpFrontmatter("trellis-continue", content);
+    const result = wrapWithOmpFrontmatter("tl-continue", content);
     expect(result).toMatch(/^---\ndescription: /);
     expect(result).toContain("Body text.");
   });

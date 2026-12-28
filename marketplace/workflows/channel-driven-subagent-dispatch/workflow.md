@@ -109,17 +109,17 @@ Complex task: ask the user if you can create a Trellis task and enter the planni
 - 1.5 Completion criteria
 
 [workflow-state:planning]
-Load `trellis-brainstorm`; stay in planning.
+Load `tl-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Channel-worker mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
 [/workflow-state:planning]
 
 [workflow-state:planning-inline]
-Load `trellis-brainstorm`; stay in planning.
+Load `tl-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
-Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-before-dev`.
+Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `tl-before-dev`.
 [/workflow-state:planning-inline]
 
 ### Phase 2: Execute
@@ -131,13 +131,13 @@ Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-bef
 Channel-driven sub-agent dispatch is the default execution model for this workflow. The main session uses `trellis channel create`, `trellis channel spawn`, `trellis channel send`, and `trellis channel wait` to coordinate workers. Fall back to native host sub-agents only when the user explicitly asks for native dispatch or a host-only capability is required.
 
 [workflow-state:in_progress]
-Flow: channel-driven `implement` worker -> channel-driven `check` worker -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
+Flow: channel-driven `implement` worker -> channel-driven `check` worker -> `tl-update-spec` -> commit (Phase 3.4) -> `/tl-finish-work`.
 Main-session default: use `trellis channel spawn` with `.trellis/agents/implement.md` and `.trellis/agents/check.md`; do not use native Claude Task / Codex sub_agent unless explicitly requested or host-only tools require it.
 Worker context order: jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if present`. Use stable worker handles such as `implement`, `check`, `check-cx`, `check-cc`; read results with `trellis channel messages --raw` when precision matters.
 [/workflow-state:in_progress]
 
 [workflow-state:in_progress-inline]
-Flow: `trellis-before-dev` -> edit -> channel-driven `check` worker -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
+Flow: `tl-before-dev` -> edit -> channel-driven `check` worker -> validation -> `tl-update-spec` -> commit (Phase 3.4) -> `/tl-finish-work`.
 Inline implementation is allowed only when the user asked for it or the change is too small to justify a worker. After editing, prefer `trellis channel spawn --agent check` for independent review.
 Read context before editing: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
 [/workflow-state:in_progress-inline]
@@ -152,7 +152,7 @@ Read context before editing: `prd.md` -> `design.md if present` -> `implement.md
 > Note: step 3.1 was folded into 2.2 (last-iteration full-scope check) and 3.4 (commit preamble). Numbering kept stable to avoid breaking external references.
 
 [workflow-state:completed]
-Code committed. Run `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
+Code committed. Run `/tl-finish-work`; if dirty, return to Phase 3.4 first.
 [/workflow-state:completed]
 
 ---
@@ -170,18 +170,18 @@ Code committed. Run `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
 
 [Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi]
 
-- Planning or unclear requirements -> `trellis-brainstorm`.
+- Planning or unclear requirements -> `tl-brainstorm`.
 - `in_progress` implementation -> `trellis channel spawn --agent implement`.
 - `in_progress` quality check -> `trellis channel spawn --agent check`.
-- Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
+- Repeated debugging -> `tl-break-loop`; spec updates -> `tl-update-spec`.
 
 [/Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi]
 
 [codex-inline, Kilo, Antigravity, Devin]
 
-- Planning or unclear requirements -> `trellis-brainstorm`.
-- Before editing -> `trellis-before-dev`; after editing -> prefer a channel-driven `check` worker.
-- Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
+- Planning or unclear requirements -> `tl-brainstorm`.
+- Before editing -> `tl-before-dev`; after editing -> prefer a channel-driven `check` worker.
+- Repeated debugging -> `tl-break-loop`; spec updates -> `tl-update-spec`.
 
 [/codex-inline, Kilo, Antigravity, Devin]
 
@@ -203,7 +203,7 @@ Run only `create` here. Do not also run `start`. `start` switches status to `in_
 
 #### 1.1 Requirement exploration `[required · repeatable]`
 
-Load `trellis-brainstorm` and write user requirements into `prd.md`. Complex tasks also need `design.md` and `implement.md`.
+Load `tl-brainstorm` and write user requirements into `prd.md`. Complex tasks also need `design.md` and `implement.md`.
 
 Requirements:
 
@@ -284,7 +284,7 @@ Native sub-agent fallback is allowed only when the user explicitly asks for it o
 
 [codex-inline, Kilo, Antigravity, Devin]
 
-1. Load `trellis-before-dev`.
+1. Load `tl-before-dev`.
 2. Read `prd.md`, then `design.md` if present, then `implement.md` if present.
 3. Read relevant research.
 4. Small changes may be implemented inline; larger changes should still use a channel worker.
@@ -331,7 +331,7 @@ Check workers should directly fix clear issues. The main session reads raw event
 
 [codex-inline, Kilo, Antigravity, Devin]
 
-Load `trellis-check` or use a channel-driven check worker. If issues are found, fix and re-check until green.
+Load `tl-check` or use a channel-driven check worker. If issues are found, fix and re-check until green.
 
 [/codex-inline, Kilo, Antigravity, Devin]
 
@@ -349,11 +349,11 @@ Goal: verify quality, capture lessons, and commit the work.
 
 #### 3.2 Debug retrospective `[on demand]`
 
-If the same class of issue recurred, load `trellis-break-loop` and record root cause plus prevention.
+If the same class of issue recurred, load `tl-break-loop` and record root cause plus prevention.
 
 #### 3.3 Spec update `[required · once]`
 
-Load `trellis-update-spec` and decide whether new patterns, pitfalls, or technical decisions should be written back to `.trellis/spec/`.
+Load `tl-update-spec` and decide whether new patterns, pitfalls, or technical decisions should be written back to `.trellis/spec/`.
 
 #### 3.4 Commit changes `[required · once]`
 
@@ -370,7 +370,7 @@ Do not amend. Do not push.
 
 #### 3.5 Wrap-up reminder
 
-After committing, remind the user to run `/trellis:finish-work` to archive the task and record the session.
+After committing, remind the user to run `/tl-finish-work` to archive the task and record the session.
 
 ---
 

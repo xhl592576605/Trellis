@@ -26,19 +26,19 @@
       "tags": ["cloudflare", "workers", "hono", "drizzle", "turso", "react", "typescript"]
     },
     {
-      "id": "trellis-meta",
+      "id": "tl-meta",
       "type": "skill",
       "name": "Trellis Meta Skill",
       "description": "Meta-skill for understanding and customizing Trellis workflows",
-      "path": "skills/trellis-meta",
+      "path": "skills/tl-meta",
       "tags": ["trellis", "meta", "workflow", "customization"]
     },
     {
-      "id": "trellis-spec-bootstrap",
+      "id": "tl-spec-bootstrap",
       "type": "skill",
       "name": "Trellis Spec Bootstrap",
       "description": "Platform-neutral workflow for bootstrapping project-specific Trellis coding specs",
-      "path": "skills/trellis-spec-bootstrap",
+      "path": "skills/tl-spec-bootstrap",
       "tags": ["trellis", "spec", "bootstrap", "codebase-analysis"]
     },
     {

@@ -281,7 +281,7 @@ describe.skipIf(isWindows)("init --storage (external storage mode)", () => {
   it("renders a directly executable continue command for paths with spaces and Chinese", async () => {
     await init({ storage: storageDir, project: "中文 工作流", pi: true, yes: true });
     fs.unlinkSync(path.join(tmpDir, ".trellis"));
-    const prompt = fs.readFileSync(path.join(tmpDir, ".pi/prompts/trellis-continue.md"), "utf8");
+    const prompt = fs.readFileSync(path.join(tmpDir, ".pi/prompts/tl-continue.md"), "utf8");
     expect(prompt).not.toContain("./.trellis/scripts/");
     expect(prompt).toContain(".treills.conf.json");
     const command = prompt.split("\n").find((line) => /^python3 .*--mode phase$/.test(line));
@@ -328,7 +328,7 @@ describe.skipIf(isWindows)("init --storage (external storage mode)", () => {
         }
       }
     }
-    const snow = JSON.parse(fs.readFileSync(path.join(tmpDir, ".snow/commands/trellis-continue.json"), "utf8"));
+    const snow = JSON.parse(fs.readFileSync(path.join(tmpDir, ".snow/commands/tl-continue.json"), "utf8"));
     expect(snow.command).not.toContain("./.trellis/scripts/");
     const kiro = JSON.parse(fs.readFileSync(path.join(tmpDir, ".kiro/agents/trellis.json"), "utf8"));
     expect(kiro.prompt).not.toContain("./.trellis/scripts/");

@@ -2,7 +2,7 @@
 
 A trusted checkout with a valid `.treills.conf.json` and matching Wiki binding can load session context even without Desktop skills or a Desktop marker. The extension checks the configured project and its Git or checkout identity before running Wiki scripts. An invalid explicit Desktop marker blocks context loading.
 
-Run `trellis init --pi-desktop` to add Desktop files and commands such as `/tl-start` and `/tl-check` (legacy `/desktop-trellis-start` still works). Use `trellis update` to refresh those resources. PD-registered IDs take precedence for automatic matching. Only additional files from `.pi-desktop/skills/` are listed under `<project_skills>` with absolute paths for Read. Explicit Desktop commands still load their project files. Prompt Policy 0.3.1 groups both catalogs under `<skills>` in either extension order.
+Run `trellis init --pi-desktop` to add Desktop files and commands such as `/tl-start` and `/tl-check`. Use `trellis update` to refresh those resources. PD-registered IDs take precedence for automatic matching. Only additional files from `.pi-desktop/skills/` are listed under `<project_skills>` with absolute paths for Read. Explicit Desktop commands still load their project files. Prompt Policy 0.3.1 groups both catalogs under `<skills>` in either extension order.
 
 ## Install and update
 
@@ -12,7 +12,11 @@ Run `trellis init --pi-desktop` to add Desktop files and commands such as `/tl-s
 
 Grant `agent.extension` only in trusted projects. The extension checks the Wiki binding before each user turn.
 
-## Session context (0.1.12)
+## Skill discovery (0.1.14)
+
+Run `trellis update` with CLI 0.11.0 or later before upgrading the plugin. Restart Desktop and open a new session. Use `tl-check` or `/tl-check` directly. Each managed short ID points to its own instructions and resources. Update saved prompts that use the former long IDs or Desktop commands. Check update warnings for customized files that need manual migration.
+
+## Session context
 
 The startup snapshot follows native Pi order with session guidance, a one-time first-reply notice, overview, optional authorized memory, workflow index and a final routing cue. Workflow and memory configuration changes invalidate their respective snapshots. The current task and its workflow breadcrumb are refreshed for each user turn, and changed reminders are projected into the model context at the corresponding message. Previous reminders retain their original positions on tool continuations and later turns. Read live project details and memory on demand.
 

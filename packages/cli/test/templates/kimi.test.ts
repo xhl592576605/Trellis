@@ -6,10 +6,10 @@ describe("kimi collectKimiTemplates", () => {
   it("writes commands-as-skills and agent prompts under .kimi-code/skills/", () => {
     const files = collectKimiTemplates();
 
-    // User-invocable entry points (/skill:trellis-<name>)
-    expect(files.has(".kimi-code/skills/trellis-start/SKILL.md")).toBe(true);
-    expect(files.has(".kimi-code/skills/trellis-continue/SKILL.md")).toBe(true);
-    expect(files.has(".kimi-code/skills/trellis-finish-work/SKILL.md")).toBe(
+    // User-invocable entry points (/skill:tl-<name>)
+    expect(files.has(".kimi-code/skills/tl-start/SKILL.md")).toBe(true);
+    expect(files.has(".kimi-code/skills/tl-continue/SKILL.md")).toBe(true);
+    expect(files.has(".kimi-code/skills/tl-finish-work/SKILL.md")).toBe(
       true,
     );
 
@@ -31,13 +31,13 @@ describe("kimi collectKimiTemplates", () => {
 
   it("writes workflow + bundled skills to the shared .agents/skills/ root", () => {
     const files = collectKimiTemplates();
-    expect(files.has(".agents/skills/trellis-check/SKILL.md")).toBe(true);
-    expect(files.has(".agents/skills/trellis-before-dev/SKILL.md")).toBe(true);
-    expect(files.has(".agents/skills/trellis-meta/SKILL.md")).toBe(true);
+    expect(files.has(".agents/skills/tl-check/SKILL.md")).toBe(true);
+    expect(files.has(".agents/skills/tl-before-dev/SKILL.md")).toBe(true);
+    expect(files.has(".agents/skills/tl-meta/SKILL.md")).toBe(true);
     // Command-as-skill files stay Kimi-private (Codex owns the shared
-    // trellis-start/continue/finish-work fallback copies).
-    expect(files.has(".agents/skills/trellis-start/SKILL.md")).toBe(false);
-    expect(files.has(".agents/skills/trellis-finish-work/SKILL.md")).toBe(
+    // tl-start/continue/finish-work fallback copies).
+    expect(files.has(".agents/skills/tl-start/SKILL.md")).toBe(false);
+    expect(files.has(".agents/skills/tl-finish-work/SKILL.md")).toBe(
       false,
     );
   });

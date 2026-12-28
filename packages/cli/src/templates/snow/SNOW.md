@@ -4,10 +4,10 @@ Snow runs the Trellis workflow in the current agent, with session and per-turn c
 
 | Capability                                        | Status                                                                       |
 | ------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Skills (`.snow/skills/trellis-*/SKILL.md`)        | Works                                                                        |
-| Prompt commands (`.snow/commands/trellis-*.json`) | Works (`/trellis-continue`, `/trellis-finish-work`, …)                       |
+| Skills (`.snow/skills/tl-*/SKILL.md`)        | Works                                                                        |
+| Prompt commands (`.snow/commands/tl-*.json`) | Works (`/tl-continue`, `/tl-finish-work`, …)                       |
 | Context hooks (`.snow/hooks/`)                    | Inject model context via stdout JSON + write `.snow/log/trellis-context.txt` |
-| `trellis-start`                                   | Optional — session hooks replace the old manual ritual                       |
+| `tl-start`                                   | Optional — session hooks replace the old manual ritual                       |
 
 ## Quick start
 
@@ -21,7 +21,7 @@ In Snow:
 1. Open a session in the project root — `onSessionStart` injects Trellis context automatically.
 2. Follow `.trellis/workflow.md`: research, implement, and check directly in the current session.
 
-3. Optional: `/trellis-continue` / `/trellis-finish-work`, or `skill-execute` on `trellis-*` skills.
+3. Optional: `/tl-continue` / `/tl-finish-work`, or `skill-execute` on `tl-*` skills.
 4. Debug injects: set `SNOW_DEBUG_HOOKS=1` and inspect `.snow/log/hooks-inject.txt`.
 
 ## Tool names (Snow-native)
