@@ -8,6 +8,8 @@ Before executing Trellis commands, read .treills.conf.json in the current code c
 
 # Update Code-Spec - Capture Executable Contracts
 
+For recurring failures or uncertain causes, separate observation, hypothesis and verification. Review whether a durable project contract, decision or non-obvious pitfall changed. Update only the relevant authorized documentation when the evidence supports it. If documentation writes are outside scope, report the finding without writing. A review may conclude that no update is needed. Apply the following writing requirements only for authorized updates.
+
 When you learn something valuable (from debugging, implementing, or discussion), use this to update the relevant code-spec documents.
 
 **Timing**: After completing a task, fixing a bug, or discovering a new pattern
@@ -337,15 +339,15 @@ Before finishing your code-spec update:
 
 ```
 Development Flow:
-  Learn something → /trellis-update-spec → Knowledge captured
+  Learn something → /tl-update-spec → Knowledge captured
        ↑                                  ↓
-  /trellis-break-loop ←──────────────────── Future sessions benefit
+  /tl-break-loop ←──────────────────── Future sessions benefit
   (deep bug analysis)
 ```
 
-- `/trellis-break-loop` - Analyzes bugs deeply, often reveals spec updates needed
-- `/trellis-update-spec` - Actually makes the updates
-- `/trellis-finish-work` - Reminds you to check if specs need updates
+- `/tl-break-loop` - Analyzes bugs deeply, often reveals spec updates needed
+- `/tl-update-spec` - Actually makes the updates
+- `/tl-finish-work` - Reminds you to check if specs need updates
 
 ---
 

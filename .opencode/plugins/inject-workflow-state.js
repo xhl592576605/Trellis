@@ -21,7 +21,7 @@
  *   - task.json malformed or missing status
  */
 
-import { existsSync, readFileSync } from "fs"
+import { existsSync, lstatSync, readFileSync } from "fs"
 import { readExternalStore, renderWorkflowPaths } from "../lib/external-store.js"
 import { join } from "path"
 import {
@@ -146,6 +146,8 @@ function loadBreadcrumbs(directory) {
  */
 function getActiveTask(ctx, platformInput = null) {
   const active = ctx.getActiveTask(platformInput)
+  const error = { id: null, status: "task_error", source: active.source }
+  if (active.source === "task_error" || active.source === "unbound") return error
   const taskRef = active.taskPath
   if (!taskRef) return null
   const taskDir = ctx.resolveTaskDir(taskRef)
@@ -153,15 +155,16 @@ function getActiveTask(ctx, platformInput = null) {
     return { id: taskRef.split("/").pop(), status: "stale", source: active.source }
   }
   const taskJsonPath = join(taskDir, "task.json")
-  if (!existsSync(taskJsonPath)) return null
+  if (!existsSync(taskJsonPath)) return error
   try {
+    if (!lstatSync(taskJsonPath).isFile()) return error
     const data = JSON.parse(readFileSync(taskJsonPath, "utf-8"))
-    const status = typeof data.status === "string" ? data.status : ""
-    if (!status) return null
+    const status = typeof data.status === "string" ? data.status.trim() : ""
+    if (!status) return error
     const id = data.id || taskRef.split("/").pop()
     return { id, status, source: active.source }
   } catch {
-    return null
+    return error
   }
 }
 
@@ -173,7 +176,7 @@ function getActiveTask(ctx, platformInput = null) {
  * - no_task pseudo-status (id === null) → header omits task info
  */
 function buildBreadcrumb(id, status, templates) {
-  let body = templates[status]
+  let body = templates[status === "stale" ? "task_error" : status]
   if (body === undefined) {
     body = "Refer to workflow.md for current step."
   }
@@ -198,7 +201,7 @@ export default async ({ directory }) => {
             debugLog("workflow-state", "Skipping trellis subagent turn:", platformInput?.agent)
             return
           }
-          if (process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") {
+          if (process.env.TRELLIS_READ_ONLY === "1" || process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") {
             return
           }
           if (process.env.OPENCODE_NON_INTERACTIVE === "1") {

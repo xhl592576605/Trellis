@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { findCodeRoot as findStoreRoot, workflowDirOf as resolveStoreWorkflowDir, runtimeDirOf, renderWorkflowPaths } from "../../../packages/cli/src/templates/shared-hooks/external-store.js";
+import { findCodeRoot as findStoreRoot, workflowDirOf as resolveStoreWorkflowDir, runtimeDirOf, renderWorkflowPaths } from "./external-store.js";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";

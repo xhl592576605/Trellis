@@ -6,11 +6,11 @@ description: "Discovers and injects project-specific coding guidelines from /Use
 Before executing Trellis commands, read .treills.conf.json in the current code checkout. Resolve storage/project (expanding ~) and use that project's real scripts and data paths. Keep command cwd in this checkout. The .trellis browse link is optional. If the locator changed since installation, resolve the current paths before using the examples below.
 
 
-Read the relevant development guidelines before starting your task.
+Resolve the active project and affected packages. For managed work, review the current task artifacts. Read the applicable spec checklists and the guidance they reference. Reuse context only while it remains current. State the change boundary for non-trivial work. If package configuration is missing, inspect workspace manifests and changed paths. Do not infer a single package from absent configuration.
 
 Execute these steps:
 
-1. **Read current task artifacts**:
+1. **For managed work, read current task artifacts**:
    - `prd.md` for requirements and acceptance criteria
    - `design.md` if present for technical design
    - `implement.md` if present for execution order and validation plan

@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { findCodeRoot as findStoreRoot, workflowDirOf as resolveStoreWorkflowDir, runtimeDirOf, renderWorkflowPaths } from "./external-store.js";
-import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync, statSync, readSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync, readSync } from "node:fs";
 import { join, dirname, basename, isAbsolute, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -217,45 +217,21 @@ function resolveActiveTaskStatus(
    projectRoot: string,
    contextKey: string | null,
 ): { status: string; taskDir: string | null; taskTitle: string | null } {
-   const sessionsDir = join(runtimeDirOf(projectRoot), "sessions");
-   if (!existsSync(sessionsDir)) return { status: "no_task", taskDir: null, taskTitle: null };
-
-   // --- 通过 context key 解析 session 文件 ---
-   let sessionFilePath: string | null = null;
-
-   if (contextKey) {
-      const candidate = join(sessionsDir, `${contextKey}.json`);
-      if (existsSync(candidate)) {
-         sessionFilePath = candidate;
-      } else {
-         return { status: "no_task", taskDir: null, taskTitle: null };
-      }
-   } else {
-      // No identity: use single-session fallback only when there is exactly one session file.
-      let sessionFiles: string[];
-      try {
-         sessionFiles = readdirSync(sessionsDir).filter((f) => f.endsWith(".json"));
-      } catch {
-         return { status: "no_task", taskDir: null, taskTitle: null };
-      }
-      if (sessionFiles.length === 1) {
-         sessionFilePath = join(sessionsDir, sessionFiles[0]);
-      } else {
-         return { status: "no_task", taskDir: null, taskTitle: null };
-      }
-   }
-
-   // --- 读取 session 数据 ---
-   let sessionData: Record<string, unknown>;
+   const error = { status: "task_error", taskDir: null, taskTitle: null };
+   const empty = { ...error, status: "no_task" };
+   if (!contextKey) return error;
+   const file = join(runtimeDirOf(projectRoot), "sessions", contextKey + ".json");
+   let currentTask: unknown;
    try {
-      sessionData = JSON.parse(readFileSync(sessionFilePath, "utf-8"));
-   } catch {
-      return { status: "no_task", taskDir: null, taskTitle: null };
-   }
-
-   const currentTask = sessionData.current_task;
-   if (typeof currentTask !== "string" || !currentTask)
-      return { status: "no_task", taskDir: null, taskTitle: null };
+      const stat = lstatSync(file, { throwIfNoEntry: false });
+      if (!stat) return empty;
+      if (!stat.isFile()) return error;
+      const data = JSON.parse(readFileSync(file, "utf-8"));
+      if (!data || typeof data !== "object" || Array.isArray(data)) return error;
+      currentTask = data.current_task;
+   } catch { return error; }
+   if (currentTask == null) return empty;
+   if (typeof currentTask !== "string" || !currentTask.trim()) return error;
 
    // Same jail the jsonl-referenced files already go through below. `task.py`
    // now refuses to store a ref that leaves the project, but a session file
@@ -263,19 +239,21 @@ function resolveActiveTaskStatus(
    // rewrite session files — so a poisoned pointer outlives the upgrade that
    // closed the writer.
    const taskDir = resolveProjectFile(projectRoot, currentTask, resolveTrustedRoots(projectRoot));
-   if (!taskDir) return { status: "no_task", taskDir: null, taskTitle: null };
+   if (!taskDir || !existsSync(taskDir)) return { ...error, status: "stale" };
    const taskJsonPath = join(taskDir, "task.json");
-   if (!existsSync(taskJsonPath)) return { status: "no_task", taskDir: null, taskTitle: null };
+
 
    let taskData: Record<string, unknown>;
    try {
+      if (!lstatSync(taskJsonPath).isFile()) return error;
       taskData = JSON.parse(readFileSync(taskJsonPath, "utf-8"));
+      if (typeof taskData.status !== "string" || !taskData.status.trim()) return error;
    } catch {
-      return { status: "no_task", taskDir: null, taskTitle: null };
+      return error;
    }
 
    return {
-      status: typeof taskData.status === "string" ? taskData.status : "planning",
+      status: taskData.status.trim(),
       taskDir,
       taskTitle: typeof taskData.title === "string" ? taskData.title : null,
    };
@@ -736,13 +714,13 @@ class TurnContextCache {
       let workflowBody = "";
       if (workflowMd) {
          const blocks = parseWorkflowStateBlocks(workflowMd);
-         const activeBlock = blocks.find((b) => b.status === status);
+         const activeBlock = blocks.find((b) => b.status === (status === "stale" ? "task_error" : status));
          if (activeBlock) {
             workflowBody = `[workflow-state:${activeBlock.status}]\n${activeBlock.content}\n[/workflow-state:${activeBlock.status}]`;
          }
       }
       if (!workflowBody) {
-         workflowBody = "Refer to workflow.md for current step.";
+         workflowBody = "Status: " + status + "\nRefer to workflow.md for current step.";
       }
 
       // When skip keyword is present, skip workflow state injection this turn

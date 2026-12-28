@@ -37,7 +37,8 @@ Trellis/
 ├── plugins/pi-desktop.test.mjs    # 插件项目隔离、会话身份和 Hook 测试（不随插件分发）
 ├── .github/workflows/pi-desktop.yml # 校验插件包，按 pi-desktop-v* 标签发布 GitHub Release
 ├── marketplace/                   # 内置模板市场（--registry/workflow -m 默认拉取源，仓库内容）
-├── .agents/ .claude/ .pi/ .codex/ .opencode/ … # 本仓库的平台接入和技能，记忆 Hook 使用本地构建
+├── .agents/ .claude/ .codex/ .cursor/ .omp/ .opencode/ .pi/ … # 本仓库的平台接入、tl- 短入口和旧版兼容入口，记忆 Hook 调用已安装的 CLI
+├── .pi/extensions/trellis/        # 原生 Pi 扩展，随附 external-store.js 和 memory-launcher.js
 ├── .trellis -> ~/.trellis-wiki/Trellis/  # 仅浏览链接；真实数据：
 │   ├── spec/                      #   分层编码规范
 │   ├── tasks/                     #   任务（prd/design/implement + 归档）

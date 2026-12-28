@@ -1,6 +1,6 @@
 ---
 name: trellis-finish-work
-description: "Wrap up the current session: verify quality gate passed, remind user to commit, archive completed tasks, and record session progress to the developer journal. Use when done coding and ready to end the session."
+description: "Wrap up the current session: verify quality and authorization before archiving and recording a journal. Use when done coding and ready to end the session."
 ---
 
 Before executing Trellis commands, read .treills.conf.json in the current code checkout. Resolve storage/project (expanding ~) and use that project's real scripts and data paths. Keep command cwd in this checkout. The .trellis browse link is optional. If the locator changed since installation, resolve the current paths before using the examples below.
@@ -8,7 +8,9 @@ Before executing Trellis commands, read .treills.conf.json in the current code c
 
 # Finish Work
 
-Wrap up the current session: archive the active task (and any other completed-but-unarchived tasks the user wants to clean up) and record the session journal. Code commits are NOT done here — those happen in workflow Phase 3.4 before you invoke this command.
+Check the current task's changes and the user's authorization before committing. Commit only explicitly authorized paths and work. An implementation request alone does not authorize a code commit or push. If the user wants to commit manually, leave their changes intact and do not ask again.
+
+Treat code commits, Wiki changes, archive and journal operations, and pushes as separate effects. Respect the applicable configuration and explicit limits. Do not force automatic commits past a user opt-out. If required work remains uncommitted or a required data operation failed, report the exact pending step and preserve recovery state. Never claim that wrap-up succeeded until the required operations are verified.
 
 ## Step 1: Survey current state
 
@@ -16,65 +18,33 @@ Wrap up the current session: archive the active task (and any other completed-bu
 python3 /Users/xuhuale/.trellis-wiki/Trellis/scripts/get_context.py --mode record
 ```
 
-This prints:
+Verify the active task, acceptance results, and the code and data working trees. Preserve unrelated changes. If delivery is pending, report what remains and keep the task recoverable. Do not stage or commit code here.
 
-- **My active tasks** — review whether any besides the current one are actually done (code merged, AC met) and should be archived this round.
-- **Git status** — quick visual on what's dirty.
-- **Recent commits** — you'll need their hashes in Step 4 for `--commit`.
+## Step 2: Confirm scope
 
-If `--mode record` surfaces other completed tasks not tied to the current session, surface them to the user with a one-shot confirmation: "These N tasks look done — archive them too in this round? [y/N]". Default is no; the current active task is always archived in Step 3 regardless.
+Only process the requested task. Check the project auto-commit configuration and authorization separately for the archive and journal. Use --no-commit when a data write is authorized without a commit. Do not infer permission for other tasks or for pushing.
 
-## Step 2: Sanity check — classify dirty paths
-
-Run:
+## Step 3: Archive only when authorized
 
 ```bash
-git status --porcelain
+python3 /Users/xuhuale/.trellis-wiki/Trellis/scripts/task.py archive <task-name> --no-commit
 ```
 
-Filter out paths under `/Users/xuhuale/.trellis-wiki/Trellis/workspace/` and `/Users/xuhuale/.trellis-wiki/Trellis/tasks/` — those are managed by `add_session.py` and `task.py archive` auto-commits and will appear dirty as part of this skill's own work.
-
-For each remaining dirty path, decide whether it belongs to **the current task** or to **other parallel work** (e.g., another terminal window editing the same repo). Heuristics:
-
-- Paths referenced in the current task's `prd.md`, `design.md`, or `implement.md` → current task
-- Paths in code areas matching the task's stated scope, or that you remember editing this session → current task
-- Paths in unrelated areas you have no recollection of touching this session → other parallel work
-
-Then route:
-
-- **Any remaining path looks like current-task work** — bail out with:
-  > "Working tree has uncommitted code changes from this task: `<list>`. Return to workflow Phase 3.4 to commit them before running ``finish-work` (Trellis command)`."
-
-  Do NOT run `git commit` here. Do NOT prompt the user to commit. The user goes back to Phase 3.4 and the AI drives the batched commit there.
-- **All remaining paths look unrelated** (other parallel-window work) — report them once and continue to Step 3:
-  > "FYI, dirty files outside this task's scope — leaving them for the other window: `<list>`."
-- **Genuinely unsure** — ask the user once: "Are `<list>` this task's work I forgot to commit, or another window's? (commit / ignore)" — then route per their answer.
-
-## Step 3: Archive task(s)
-
-```bash
-python3 /Users/xuhuale/.trellis-wiki/Trellis/scripts/task.py archive <task-name>
-```
-
-At minimum: the current active task (if any). Plus any extra tasks the user confirmed in Step 1. Each archive produces a `chore(<project>): archive task ...` commit — in the project's data repository (the external storage repo when a root config is present, otherwise the code repo), never both.
+Omit --no-commit only when the corresponding data commit is authorized and enabled.
 
 If a task was moved into `archive/` but its commit failed, the script persists a recovery state under the project's `.runtime/` and exits non-zero. Do NOT re-archive the task and do NOT hand-copy the directory back — the next `add_session.py` run in the same checkout/session (Step 4) retries exactly that commit. Other sessions' pending archives stay untouched. After a session change, explicitly name the archive being resumed with `--require-commit --recover-archive <task-name>` (repeatable); do not adopt every pending task.
 
-If there is no active task and the user did not confirm any cleanup archives, skip this step.
-
-## Step 4: Record session journal (the final external-data commit)
+## Step 4: Record the authorized journal
 
 ```bash
 python3 /Users/xuhuale/.trellis-wiki/Trellis/scripts/add_session.py \
   --title "Session Title" \
   --commit "hash1,hash2" \
   --summary "Brief summary" \
-  --require-commit
+  --no-commit
 ```
 
-Use the work-commit hashes produced in Phase 3.4 (visible in Step 1's `Recent commits` list, or via `git log --oneline`) for `--commit`. Do not include the archive commit hashes from Step 3. This produces a `chore(<project>): record journal` commit in the data repository (the project-scope prefix is injected automatically).
-
-`--require-commit` is the finish-work success condition: this task's external data changes MUST be committed before the task counts as finished. It also overrides `session_auto_commit: false` for this one invocation and retries any pending archive commit left by a failed Step 3 — report its exit code honestly; a non-zero exit means the finish is NOT complete.
+Use verified work hashes only. Omit --commit when no work commit exists. Omit --no-commit only for an authorized data commit. Use --require-commit solely for an explicit one-time override or authorized recovery. Preserve pending state and report failures.
 
 If this session edited Trellis data files outside the task directory (e.g. `/Users/xuhuale/.trellis-wiki/Trellis/spec/...`), include each explicitly:
 
@@ -89,4 +59,4 @@ Two repositories, two reports. When a root config is present, report separately:
 - Code commits (Phase 3.4): hashes + subjects from the CODE repository.
 - Data commits (Step 3 + Step 4): archive/journal commits in the STORAGE repository.
 
-Final commit order: `<work commits from 3.4 in the code repo>` → `chore(<project>): archive task ...` → `chore(<project>): record journal` (the latter two in the data repo).
+Report committed, intentionally uncommitted and failed operations separately.

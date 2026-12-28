@@ -1,5 +1,5 @@
 /* global process */
-import { existsSync, readFileSync, readdirSync, statSync } from "fs"
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "fs"
 import { join } from "path"
 import { execFileSync } from "child_process"
 import { platform } from "os"
@@ -44,36 +44,33 @@ function hasCuratedJsonlEntry(jsonlPath) {
 function getTaskStatus(ctx, platformInput = null) {
   const active = ctx.getActiveTask(platformInput)
   const taskRef = active.taskPath
-  if (!taskRef) {
-    return (
-      "Status: NO ACTIVE TASK\n" +
-      "Next-Action: Classify the current turn before creating any Trellis task. " +
-      "Simple conversation / small task asks only whether this turn should create a Trellis task. " +
-      "Complex task asks whether task creation and planning are allowed."
-    )
-  }
+  const error = "Status: task_error\nPreserve the pointer and record. Diagnose without changes."
+  if (active.source === "task_error" || active.source === "unbound") return error
+  if (!taskRef) return "Status: NO ACTIVE TASK\nAnswer directly. Create a task only when requested or approved."
 
   const taskDir = ctx.resolveTaskDir(taskRef)
 
   if (active.stale || !taskDir || !existsSync(taskDir)) {
-    return `Status: STALE POINTER\nTask: ${taskRef}\nNext-Action: Task directory not found. Run: python3 ./.trellis/scripts/task.py finish`
+    return "Status: STALE POINTER. Preserve the pointer and diagnose without changes."
   }
 
   let taskData = {}
   const taskJsonPath = join(taskDir, "task.json")
   if (existsSync(taskJsonPath)) {
     try {
+      if (!lstatSync(taskJsonPath).isFile()) return error
       taskData = JSON.parse(readFileSync(taskJsonPath, "utf-8"))
     } catch {
       // Ignore parse errors
     }
   }
 
+  if (typeof taskData?.status !== "string" || !taskData.status.trim()) return error
   const taskTitle = taskData.title || taskRef
-  const taskStatus = taskData.status || "unknown"
+  const taskStatus = taskData.status.trim()
 
   if (taskStatus === "completed") {
-    return `Status: COMPLETED\nTask: ${taskTitle}\nNext-Action: Run /trellis:finish-work. If the working tree is dirty, return to Phase 3.4 first.`
+    return `Status: COMPLETED\nTask: ${taskTitle}\nNext-Action: Verify delivery and authorization before /tl-finish-work.`
   }
 
   const hasPrd = existsSync(join(taskDir, "prd.md"))
@@ -90,7 +87,7 @@ function getTaskStatus(ctx, platformInput = null) {
     (!existsSync(checkJsonl) || hasCuratedJsonlEntry(checkJsonl))
 
   if (taskStatus === "planning" && !hasPrd) {
-    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: Load trellis-brainstorm and write prd.md. Stay in planning.`
+    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: Load tl-brainstorm and write prd.md. Stay in planning.`
   }
 
   if (taskStatus === "planning") {
@@ -394,7 +391,7 @@ export function buildSessionContext(ctx, platformInput = null) {
     `- \`${join(root, "workspace")}\` — developer journals and session traces.\n` +
     `- \`${join(root, "tasks")}\` — task requirements, design, plans and research.\n\n` +
     `Prefer the platform's Trellis commands/skills when available ` +
-    `(for example trellis-continue and trellis-finish-work). ` +
+    `(for example tl-continue and tl-finish-work). ` +
     `Project helpers may live under .agents/skills/ and platform agent directories.\n` +
     `</trellis-instructions>`
   const parts = []

@@ -5,7 +5,7 @@
  * JSONL parsing, and context building capabilities.
  */
 
-import { existsSync, readFileSync, appendFileSync, readdirSync, realpathSync, statSync } from "fs"
+import { existsSync, lstatSync, readFileSync, appendFileSync, readdirSync, realpathSync, statSync } from "fs"
 import { isAbsolute, join, relative } from "path"
 import { platform } from "os"
 import { execSync } from "child_process"
@@ -395,83 +395,26 @@ export class TrellisContext {
     return null
   }
 
-  readContext(contextKey) {
-    try {
-      const contextPath = join(runtimeDirOf(this.directory), "sessions", `${contextKey}.json`)
-      if (!existsSync(contextPath)) return null
-      return JSON.parse(readFileSync(contextPath, "utf-8"))
-    } catch {
-      return null
-    }
-  }
-
-  /**
-   * Get active task from session runtime context.
-   *
-   * Resolution order (mirrors Python `active_task.resolve_active_task`):
-   *   1. Lookup the runtime file for the input-derived context key.
-   *   2. If that misses and exactly one session runtime file exists locally,
-   *      use it (`_resolveSingleSessionFallback`). Refuses to guess when 0 or
-   *      ≥2 files exist so multi-window isolation holds.
-   */
+  // A missing pointer belongs to this session. Never borrow another window's task.
   getActiveTask(platformInput = null) {
-    const contextKey = this.getContextKey(platformInput)
-    if (contextKey) {
-      const context = this.readContext(contextKey)
-      const taskRef = this.normalizeTaskRef(context?.current_task || "")
-      if (taskRef) {
-        const taskDir = this.resolveTaskDir(taskRef)
-        return {
-          taskPath: taskRef,
-          source: `session:${contextKey}`,
-          stale: !taskDir || !existsSync(taskDir),
-        }
-      }
-    }
-
-    const fallback = this._resolveSingleSessionFallback()
-    if (fallback) {
-      return fallback
-    }
-
-    return { taskPath: null, source: "none", stale: false }
-  }
-
-  /**
-   * Mirror of Python `_resolve_single_session_fallback`. Returns the task
-   * pointed at by the sole session runtime file when exactly one exists,
-   * else null.
-   */
-  _resolveSingleSessionFallback() {
-    const sessionsDir = join(runtimeDirOf(this.directory), "sessions")
-    if (!existsSync(sessionsDir)) return null
-
-    let files
+    const key = this.getContextKey(platformInput)
+    const empty = { taskPath: null, source: "none", stale: false }
+    if (!key) return { ...empty, source: "unbound" }
+    const file = join(runtimeDirOf(this.directory), "sessions", key + ".json")
+    const invalid = { ...empty, source: "task_error" }
     try {
-      files = readdirSync(sessionsDir)
-        .filter(name => name.endsWith(".json"))
-        .sort()
+      const stat = lstatSync(file, { throwIfNoEntry: false })
+      if (!stat) return empty
+      if (!stat.isFile()) return invalid
+      const context = JSON.parse(readFileSync(file, "utf-8"))
+      if (!context || typeof context !== "object" || Array.isArray(context)) return invalid
+      if (context.current_task == null) return empty
+      if (typeof context.current_task !== "string" || !context.current_task.trim()) return invalid
+      const taskPath = this.normalizeTaskRef(context.current_task)
+      const dir = this.resolveTaskDir(taskPath)
+      return { taskPath, source: "session:" + key, stale: !dir || !existsSync(dir) }
     } catch {
-      return null
-    }
-    if (files.length !== 1) return null
-
-    const sessionFile = join(sessionsDir, files[0])
-    let context
-    try {
-      context = JSON.parse(readFileSync(sessionFile, "utf-8"))
-    } catch {
-      return null
-    }
-    const taskRef = this.normalizeTaskRef(context?.current_task || "")
-    if (!taskRef) return null
-
-    const taskDir = this.resolveTaskDir(taskRef)
-    const fallbackKey = files[0].replace(/\.json$/, "")
-    return {
-      taskPath: taskRef,
-      source: `session-fallback:${fallbackKey}`,
-      stale: !taskDir || !existsSync(taskDir),
+      return invalid
     }
   }
 
