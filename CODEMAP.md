@@ -18,7 +18,7 @@ Trellis/
 │   ├── src/templates/             # 分发模板（trellis 脚本、common skills、各平台目录）
 │   │   ├── common/bundled-skills/ # 跨平台技能，含项目台账、会话回查和长期记忆
 │   │   │   ├── trellis-feature-doc/SKILL.md # 优先读取任务需求，按最终交付行为生成功能说明和提测文档
-│   │   ├── pi-desktop/            # CLI 随附的 trellis.project-loader-0.1.14.piplug 安装包
+│   │   ├── pi-desktop/            # CLI 随附的 trellis.project-loader-0.1.15.piplug 安装包
 │   │   ├── shared-hooks/         # 跨平台 hook、存储定位与记忆桥接
 │   │   └── trellis/scripts/       # 随项目安装的 Python（与外部存储 scripts 保持孪生一致；会话动态注入 wiki 导航）
 │   ├── src/migrations/manifests/  # 版本迁移链（0.7.0 = 外部存储；0.7.4 = 动态导航与旧 AGENTS.md 托管退出；0.10.0 = tl- 短入口与工作流升级）

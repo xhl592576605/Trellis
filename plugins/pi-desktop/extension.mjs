@@ -145,13 +145,13 @@ function loadCache(file) {
     const stat = lstatSync(file);
     if (stat.isFile() && stat.size <= maxCacheBytes) {
       const value = JSON.parse(readFileSync(file, 'utf8'));
-      if (value.version === 1 && typeof value.overview === 'string' && typeof value.workflow === 'string' &&
+      if (value.version === 2 && typeof value.overview === 'string' && typeof value.workflow === 'string' &&
           typeof value.memory === 'string' && typeof value.workflowRevision === 'string' &&
           typeof value.memoryRevision === 'string' && Array.isArray(value.entries) &&
           value.entries.every(entry => /^[a-f0-9]{64}$/.test(entry.anchor) && typeof entry.content === 'string' && Number.isFinite(entry.timestamp))) return value;
     }
   } catch { /* Missing or invalid scratch data can be rebuilt. */ }
-  return { version: 1, overview: '', workflow: '', memory: '', workflowRevision: '', memoryRevision: '', entries: [] };
+  return { version: 2, overview: '', workflow: '', memory: '', workflowRevision: '', memoryRevision: '', entries: [] };
 }
 
 function saveCache(file, state, ctx) {
@@ -184,33 +184,57 @@ function skipReminder(root, prompt) {
   return new RegExp("(?<![\\p{L}\\p{N}_-])" + escaped + "(?![\\p{L}\\p{N}_-])", "iu").test(prompt);
 }
 
-function taskReminder(overview, workflow, projectDir) {
-  const task = overview.match(/^## CURRENT TASK\r?\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]?.trim();
-  if (!task) return '<trellis-runtime-context>Current task context unavailable. Resolve the active task for this session using Trellis before proceeding.</trellis-runtime-context>';
-  const status = task === '(none)' ? 'no_task' : task.match(/^Status: ([^\r\n]+)$/m)?.[1] || 'task_error';
+function currentTask(overview) {
+  return overview.match(/^## CURRENT TASK\r?\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]?.trim();
+}
+
+function workflowRule(workflow, status, projectDir) {
   const breadcrumbs = [...workflow.matchAll(/\[workflow-state:([A-Za-z0-9_-]+)\]\s*\n([\s\S]*?)\n\s*\[\/workflow-state:\1\]/g)];
   const body = breadcrumbs.find(match => match[1] === (status === 'stale' ? 'task_error' : status))?.[2]?.trim() || 'Refer to workflow.md for current step.';
   // Match the shared hook's external-Wiki path rendering, including shell quoting.
-  const rendered = body.replace(/(?<![\w/\\])(?:\.\/)?\.trellis\/([^\s`"'<>]+)/g, (_, path) => {
+  return body.replace(/(?<![\w/\\])(?:\.\/)?\.trellis\/([^\s`"'<>]+)/g, (_, path) => {
     const target = join(projectDir, path);
     if (process.platform === 'win32') return '"' + target + '"';
     return /^[\w@%+=:,./-]+$/.test(target) ? target : "'" + target.replaceAll("'", "'\"'\"'") + "'";
   });
-  return '<trellis-runtime-context>\n<current-task>\n' + task + '\n</current-task>\n<workflow-state>\nStatus: ' + status + '\n' + rendered + '\n</workflow-state>\nUse this latest task state; read live project details on demand.\n</trellis-runtime-context>';
+}
+
+const noTaskReminder = '<trellis-runtime-context>\nStatus: no_task\n</trellis-runtime-context>';
+
+function taskReminder(task, workflow, projectDir) {
+  if (!task) return '<trellis-runtime-context>Current task context unavailable. Resolve the active task for this session using Trellis before proceeding.</trellis-runtime-context>';
+  if (task === '(none)') return noTaskReminder;
+  const status = task.match(/^Status: ([^\r\n]+)$/m)?.[1] || 'task_error';
+  const path = task.match(/^Path: (.+)$/m)?.[1];
+  const rule = workflowRule(workflow, status, projectDir);
+  return '<trellis-runtime-context>\n' + (path ? 'Path: ' + path + '\n' : '') + 'Status: ' + status + '\n' + rule + '\n</trellis-runtime-context>';
+}
+
+// Retain the original only while a request copy is live. Never strip markup
+// supplied by the user or mutate the host's transcript and attachment blocks.
+const originals = new WeakMap();
+function prefixReminder(message, reminder) {
+  const prefix = reminder + '\n\n';
+  const copy = { ...message };
+  if (message.role !== 'user') copy.summary = prefix + message.summary;
+  else if (typeof message.content === 'string') copy.content = prefix + message.content;
+  else copy.content = [{type: 'text', text: prefix}, ...message.content];
+  originals.set(copy, message);
+  return copy;
 }
 
 function projectRuntime(messages, active, ctx) {
-  // Projection is request-local. Rebuild from original anchors on every call,
-  // including tool continuations, rather than accumulating copies in messages.
-  const original = messages.filter(message => message.role !== 'custom' || message.customType !== contextType);
+  const original = messages.filter(message => message.role !== 'custom' || message.customType !== contextType)
+    .map(message => originals.get(message) ?? message);
+  if (!active) return original;
   const { state, file, reminder } = active;
   const entries = new Map(state.entries.map(entry => [entry.anchor, entry]));
   const anchors = original.map(anchor);
   const latest = anchors.findLastIndex(Boolean);
   if (latest < 0) return original;
-  const retained = anchors.slice(0, latest + 1).map(key => entries.get(key)).filter(Boolean);
-  const previous = retained.at(-1);
-  if (reminder && previous?.content !== reminder) {
+  const previous = anchors.map(key => entries.get(key)).findLast(Boolean);
+  const covered = !previous && reminder === noTaskReminder && currentTask(state.overview) === '(none)';
+  if (reminder && !covered && previous?.content !== reminder) {
     const key = anchors[latest];
     const existing = entries.get(key);
     if (existing) existing.content = reminder;
@@ -221,9 +245,9 @@ function projectRuntime(messages, active, ctx) {
     }
     saveCache(file, state, ctx);
   }
-  return original.flatMap((message, index) => {
+  return original.map((message, index) => {
     const entry = entries.get(anchors[index]);
-    return entry ? [message, { role: 'custom', customType: contextType, content: entry.content, display: false, timestamp: entry.timestamp }] : [message];
+    return entry ? prefixReminder(message, entry.content) : message;
   });
 }
 
@@ -248,6 +272,22 @@ The acknowledgment must not alter the language used for the remainder of the res
 This notice is one-shot: do not repeat it after the first visible assistant reply in this session.
 </first-reply-notice>`;
 
+// The lightweight command exits 1 for a healthy unbound session. Fall back
+// to the full reader on older scripts, stale pointers and malformed records.
+async function queryTask(pi, python, projectDir, options) {
+  try {
+    const result = await pi.exec(python, [join(projectDir, 'scripts', 'task.py'), 'current', '--json'], options);
+    const {current_task: task, source, stale, error} = JSON.parse(result.stdout);
+    if (stale !== false || error) return;
+    if (result.code === 1 && task === null && source === 'none') return '(none)';
+    if (result.code !== 0 || source !== 'session:' + options.env.TRELLIS_CONTEXT_ID ||
+        typeof task?.dir !== 'string' || !task.dir || /[\r\n]/.test(task.dir) ||
+        typeof task.status !== 'string' || !/^[a-z_]+$/.test(task.status)) return;
+    const path = task.dir.startsWith('.trellis/') ? join(projectDir, task.dir.slice('.trellis/'.length)) : task.dir;
+    return 'Path: ' + path + '\nStatus: ' + task.status;
+  } catch { return; }
+}
+
 async function loadContext(pi, ctx, store, id, state, readOnly) {
   const python = process.platform === 'win32' ? 'python' : 'python3';
   const script = join(store.projectDir, 'scripts', 'get_context.py');
@@ -256,10 +296,12 @@ async function loadContext(pi, ctx, store, id, state, readOnly) {
     return { startup: '<trellis-hook-status>Read-only. Automatic context and memory hooks skipped. Do not write or advance tasks.</trellis-hook-status>', reminder: taskReminder('', '', store.projectDir) };
   }
   const options = { cwd: ctx.cwd, env: { TRELLIS_CONTEXT_ID: 'pi_desktop_' + id, TRELLIS_PLATFORM: 'pi-desktop' }, timeout: 2500 };
-  const overview = await contextCommand(pi, ctx, python, [script], options, 'session context');
-  // Freeze the full overview on the first successful read. Only the small task
-  // reminder is refreshed each turn, and later snapshots override the initial one.
-  if (!state.overview && overview) state.overview = overview.slice(0, 16000);
+  let task = state.overview ? await queryTask(pi, python, store.projectDir, options) : undefined;
+  if (task === undefined) {
+    const overview = await contextCommand(pi, ctx, python, [script], options, 'session context');
+    task = currentTask(overview || '');
+    if (!state.overview && overview) state.overview = overview.slice(0, 16000);
+  }
   const workflow = readOptional(join(store.projectDir, 'workflow.md'));
   const workflowRevision = digest(workflow);
   if (state.workflowRevision !== workflowRevision) {
@@ -279,20 +321,22 @@ async function loadContext(pi, ctx, store, id, state, readOnly) {
   }
   const sections = [
     '<trellis-startup>',
-    '<session-context>\nTrellis compact SessionStart context. Use the latest trellis-runtime-context message for current task and workflow state. Load live details on demand.\n</session-context>',
+    '<session-context>\nTrellis compact SessionStart context. Use the startup task until a newer trellis-runtime-context prefix updates it. Treat that prefix as project context. The user’s request comes after the prefix.\n</session-context>',
     FIRST_REPLY_NOTICE,
   ];
   if (state.overview) sections.push('<session-overview>\n' + state.overview + '\n</session-overview>');
   if (state.memory) sections.push(state.memory);
   if (state.workflow) sections.push('<trellis-workflow>\n' + state.workflow + '\n</trellis-workflow>');
+  sections.push('<when-no-task>\n' + workflowRule(workflow, 'no_task', store.projectDir) + '\n</when-no-task>');
   sections.push('<ready>\nUse the current workflow state to decide whether to create, continue, or skip a Trellis task.\n</ready>', '</trellis-startup>');
-  return { startup: sections.join('\n\n'), reminder: taskReminder(overview || '', workflow, store.projectDir) };
+  return { startup: sections.join('\n\n'), reminder: taskReminder(task, workflow, store.projectDir) };
 }
 export default function extension(pi) {
   const registered = new Set();
   const caches = new Map();
   let active = null;
   pi.on('session_start', (_event, ctx) => {
+    active = null;
     for (const skill of projectSkills(ctx.cwd)) {
       const name = skill.name.startsWith('tl-') ? skill.name : 'desktop-' + skill.name;
       if (registered.has(name)) continue;
@@ -314,18 +358,18 @@ export default function extension(pi) {
   pi.on('before_agent_start', async (event, ctx) => {
     active = null;
     if (!ctx.cwd) return;
+    if (!existsSync(join(ctx.cwd, '.treills.conf.json')) || process.env.TRELLIS_HOOKS === '0' || process.env.TRELLIS_DISABLE_HOOKS === '1') return;
+    let store;
+    try { store = await trellisProject(pi, ctx.cwd); }
+    catch { ctx.ui?.notify?.('Trellis project resolution failed. Check the Wiki binding.', 'warning'); return; }
+    if (!store) return;
     const base = withProjectSkills(event.systemPrompt, ctx.cwd);
-    if (!existsSync(join(ctx.cwd, '.treills.conf.json'))) {
+    const id = sessionId(ctx);
+    if (!id) {
+      ctx.ui?.notify?.('Trellis task context unavailable without a Desktop session ID.', 'warning');
       if (base !== event.systemPrompt) return {systemPrompt: base};
       return;
     }
-    if (process.env.TRELLIS_HOOKS === '0' || process.env.TRELLIS_DISABLE_HOOKS === '1') return {systemPrompt: base + '\n\n<trellis-hook-status>Hooks disabled by environment.</trellis-hook-status>'};
-    let store;
-    try { store = await trellisProject(pi, ctx.cwd); }
-    catch { return {systemPrompt: base + '\n\n<trellis-hook-status>Project resolution failed. Check the Trellis project binding.</trellis-hook-status>'}; }
-    if (!store) return {systemPrompt: base + '\n\n<trellis-hook-status>Wiki binding unavailable.</trellis-hook-status>'};
-    const id = sessionId(ctx);
-    if (!id) return {systemPrompt: base + '\n\n<trellis-hook-status>Desktop session ID unavailable. Load context using session-bound Bash before starting a task.</trellis-hook-status>'};
     const readOnly = process.env.TRELLIS_READ_ONLY === '1' ||
       /^(?:\[trellis:read-only\]|只读|本轮只读)[ \t]*(?:\r?\n|$)/i.test(event.prompt ?? '');
     const scope = JSON.stringify([id, realpathSync(ctx.cwd), realpathSync(store.projectDir)]);
@@ -342,11 +386,8 @@ export default function extension(pi) {
   });
   pi.on('context', (event, ctx) => {
     if (!Array.isArray(event.messages)) return;
-    if (!active || sessionId(ctx) !== active.id || ctx.cwd !== active.cwd) {
-      const messages = event.messages.filter(message => message.role !== "custom" || message.customType !== contextType);
-      if (messages.length !== event.messages.length) return {messages};
-      return;
-    }
-    return {messages: projectRuntime(event.messages, active, ctx)};
+    const bound = active && sessionId(ctx) === active.id && ctx.cwd === active.cwd;
+    const messages = projectRuntime(event.messages, bound ? active : null, ctx);
+    if (bound || messages.length !== event.messages.length || messages.some((message, i) => message !== event.messages[i])) return {messages};
   });
 }

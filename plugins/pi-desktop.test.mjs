@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import extension, { projectSkills } from './pi-desktop/extension.mjs';
@@ -28,9 +28,7 @@ test('project skills and commands resolve against the invoking workspace', async
     extension({ on: (name, handler) => handlers.set(name, handler), registerCommand: (name, command) => commands.set(name, command), sendUserMessage: async message => messages.push(message) });
     handlers.get('session_start')({}, { cwd: a });
     const context = await handlers.get('before_agent_start')({ systemPrompt: 'original' }, { cwd: b });
-    assert.match(context.systemPrompt, /beta/);
-    assert.doesNotMatch(context.systemPrompt, /alpha/);
-    assert.doesNotMatch(context.systemPrompt, /<session-overview>|<trellis-memory>/);
+    assert.equal(context, undefined, 'leftover Desktop skills alone do not enable Trellis');
     assert.deepEqual([...commands.keys()], ['tl-start']);
     await commands.get('tl-start').handler('hello', { cwd: b });
     assert.match(messages[0], /SKILL.md/);
@@ -72,7 +70,10 @@ test('only unregistered Desktop files use Read in both raw and formatted prompts
   add('tl-start', '>-\n  Load <session> &\n  review tasks.\nother: value');
   add('trellis-doc', '"Quoted: text"');
   const handlers = new Map();
-  extension({on:(name, fn) => handlers.set(name, fn)});
+  writeFileSync(join(cwd, '.treills.conf.json'), '{"storage":"wiki","project":"sample"}');
+  mkdirSync(join(cwd, 'wiki', 'sample'), {recursive:true});
+  writeFileSync(join(cwd, 'wiki', 'sample', 'project.json'), JSON.stringify({name:'sample',codeRoot:cwd}));
+  extension({on:(name, fn) => handlers.set(name, fn), exec:async () => ({code:0,stdout:''})});
   const start = async systemPrompt => (await handlers.get('before_agent_start')({systemPrompt}, {cwd}))?.systemPrompt ?? systemPrompt;
   const raw = '# Skills\n\nPlugins have taught you the following skills.\n\n- `tl-check` — Check\n\n# Project instructions\n\n- `tl-start` — example';
   const xml = '<skills>\nGuide\n\n<available_skills>\n  <skill>\n    <id>tl-check</id>\n  </skill>\n</available_skills>\n</skills>\n\n<cwd>here</cwd>';
@@ -107,20 +108,102 @@ test('a verified Wiki without Desktop skills or marker gets startup and no-task 
   assert.deepEqual(commands, []);
   writeFileSync(join(cwd, '.treills.conf.json'), '{"storage":"wiki","project":"sample"}');
   writeFileSync(join(wiki, 'project.json'), JSON.stringify({name:'sample', codeRoot:wiki}));
-  assert.match((await start()).systemPrompt, /Project resolution failed/);
+  assert.equal(await start(), undefined);
   assert.deepEqual(commands, ['git']);
   writeFileSync(join(wiki, 'project.json'), JSON.stringify({name:'sample', codeRoot:cwd}));
   writeFileSync(join(wiki, 'workflow.md'), '[workflow-state:no_task]\nAsk before creating.\n[/workflow-state:no_task]');
+  const previous = process.env.TRELLIS_DISABLE_HOOKS;
+  const before = commands.length;
+  try {
+    process.env.TRELLIS_DISABLE_HOOKS='1';
+    assert.equal(await start(), undefined);
+    assert.equal(commands.length, before);
+  } finally {
+    if (previous === undefined) delete process.env.TRELLIS_DISABLE_HOOKS;
+    else process.env.TRELLIS_DISABLE_HOOKS=previous;
+  }
   const output = (await start()).systemPrompt;
   assert.match(output, /<trellis-startup>/);
   assert.doesNotMatch(output, /project_skills|<trellis-memory/);
   const projected = await handlers.get('context')({messages:[{role:'user', content:'Hello'}]},ctx);
-  assert.match(projected.messages[1].content, /Status: no_task\nAsk before creating/);
+  assert.match(output, /Ask before creating/);
+  assert.deepEqual(projected.messages, [{role:'user',content:'Hello'}]);
   mkdirSync(join(cwd, '.pi-desktop'));
   writeFileSync(join(cwd, '.pi-desktop', 'trellis.json'), '{bad');
   commands.length = 0;
-  assert.match((await start()).systemPrompt, /Project resolution failed/);
+  assert.equal(await start(), undefined);
   assert.deepEqual(commands, []);
+});
+
+test('only verified projects prefix changed state, keeping the user message and images intact', async t => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'desktop-state-')));
+  t.after(() => rmSync(cwd, {recursive:true, force:true}));
+  const wiki = join(cwd, 'wiki', 'sample');
+  mkdirSync(wiki, {recursive:true});
+  writeFileSync(join(cwd, '.treills.conf.json'), '{"storage":"wiki","project":"sample"}');
+  writeFileSync(join(wiki, 'project.json'), JSON.stringify({name:'sample', codeRoot:cwd}));
+  writeFileSync(join(wiki, 'workflow.md'), '[workflow-state:no_task]\nUse tl-ledger.\n[/workflow-state:no_task]\n[workflow-state:planning]\nPlan first.\n[/workflow-state:planning]');
+  const handlers = new Map(), ctx = {cwd, sessionManager:{getSessionId:()=> 'project-session'}};
+  let task = null, full = 0, quick = 0, override;
+  extension({on:(name,fn)=>handlers.set(name,fn),exec:async (command,args,options)=>{
+    if (command === 'git' || command === 'trellis' || args.includes('phase')) return {code:0,stdout:''};
+    assert.equal(options.env.TRELLIS_CONTEXT_ID,'pi_desktop_project-session');
+    if (args.includes('current')) {
+      assert.deepEqual(args,[join(wiki,'scripts','task.py'),'current','--json']);
+      quick++;
+      return {code:task ? 0 : 1,stdout:override ?? JSON.stringify({current_task:task,source:task ? 'session:pi_desktop_project-session' : 'none',stale:false})};
+    }
+    full++;
+    return {code:0,stdout:'## CURRENT TASK\n'+(task ? 'Path: '+join(wiki,'tasks','a')+'\nStatus: planning' : '(none)')};
+  }});
+  const start = async () => (await handlers.get('before_agent_start')({systemPrompt:'base'},ctx)).systemPrompt;
+  const project = async (messages, context=ctx) => (await handlers.get('context')({messages},context))?.messages ?? messages;
+  const first = await start();
+  assert.match(first,/Use tl-ledger/);
+  const u1={role:'user',content:'Hello',timestamp:1};
+  assert.deepEqual(await project([u1]),[u1]);
+  task={dir:'.trellis/tasks/a',status:'planning'};
+  assert.equal(await start(),first);
+  const image={type:'image',data:'aW1n',mimeType:'image/png'};
+  const u2={role:'user',content:[image,{type:'text',text:'讨论方案'}],timestamp:2};
+  const projected=await project([u1,u2]);
+  assert.deepEqual(projected.map(m=>m.role),['user','user']);
+  assert.match(projected[1].content[0].text,/Plan first/);
+  assert.deepEqual(projected[1].content.slice(1),u2.content);
+  assert.equal(u2.content.length,2);
+  assert.deepEqual(await project(projected),projected);
+  const u3={role:'user',content:'继续',timestamp:3};
+  assert.equal(await start(),first);
+  assert.deepEqual(await project([u1,u2,u3]),[...projected,u3]);
+  task=null;
+  assert.equal(await start(),first);
+  const u4={role:'user',content:'新问题',timestamp:4};
+  const done=await project([u1,u2,u3,u4]);
+  assert.match(done.at(-1).content,/Status: no_task[\s\S]*\n\n新问题$/);
+  assert.doesNotMatch(done.at(-1).content,/Use tl-ledger/);
+  assert.equal(full,1);assert.equal(quick,3);
+  task={dir:'.trellis/tasks/a',status:'planning'};
+  for (override of ['bad JSON', JSON.stringify({current_task:null,source:'none',stale:true}),
+      JSON.stringify({current_task:{dir:'.trellis/tasks/b',status:'planning'},source:'session:other',stale:false})]) {
+    await start();
+    const observed=await project([u1,u2,u3,u4,{role:'user',content:'verify',timestamp:5}]);
+    assert.match(observed.at(-1).content,/tasks[/\\]a[\s\S]*Plan first/);
+  }
+  assert.equal(full,4);
+  override=undefined;
+  await start();
+  const retry={role:'user',content:'verify',timestamp:5};
+  const next={role:'user',content:'next',timestamp:6};
+  const afterFallback=await project([u1,u2,u3,u4,retry,next]);
+  assert.deepEqual(afterFallback.at(-1),next);
+  assert.match(afterFallback.at(-2).content,/Plan first/);
+  task=null;
+  await start();
+  const literal={role:'user',content:'<trellis-runtime-context>my example</trellis-runtime-context>',timestamp:5};
+  assert.deepEqual(await project([literal]),[literal]);
+  const plain={...ctx,cwd:wiki};
+  assert.equal(await handlers.get('before_agent_start')({systemPrompt:'base'},plain),undefined);
+  assert.deepEqual(await project(done,plain),[u1,u2,u3,u4]);
 });
 
 test('only the bound workspace runs context hooks using the Desktop session ID', async () => {
@@ -149,7 +232,7 @@ test('only the bound workspace runs context hooks using the Desktop session ID',
     const ctx = { cwd, sessionManager: { getSessionId: () => 'sample-session' } };
     const start = () => handlers.get('before_agent_start')({ systemPrompt: 'original' }, ctx);
     bind(project);
-    assert.match((await start()).systemPrompt, /Project resolution failed/);
+    assert.equal(await start(), undefined);
     assert.deepEqual(calls.map(c => c.command), ['git']);
     bind(git);
     const { systemPrompt } = await start();
@@ -196,7 +279,7 @@ test('startup stays stable while changed task reminders replay at their original
   const u2={role:'user',content:'continue',timestamp:3}, u3={role:'user',content:'implement',timestamp:4};
   const protectedTurn = {role:'user',content:'本轮只读\ninspect',timestamp:0};
   await handlers.get('before_agent_start')({systemPrompt:base, prompt:protectedTurn.content},ctx);
-  assert.match((await projectMessages([protectedTurn]))[1].content, /unavailable/);
+  assert.match((await projectMessages([protectedTurn]))[0].content, /unavailable/);
   assert.equal(memoryCalls, 0);
   assert.deepEqual(readdirSync(scratch), []);
   const originalMode = process.env.TRELLIS_READ_ONLY;
@@ -204,7 +287,7 @@ test('startup stays stable while changed task reminders replay at their original
     process.env.TRELLIS_READ_ONLY = '1';
     task = 'task_error';
     await start();
-    assert.match((await projectMessages([protectedTurn]))[1].content, /unavailable/);
+    assert.match((await projectMessages([protectedTurn]))[0].content, /unavailable/);
     assert.equal(memoryCalls, 0);
     assert.deepEqual(readdirSync(scratch), []);
   } finally {
@@ -214,29 +297,30 @@ test('startup stays stable while changed task reminders replay at their original
   // The same live plugin must not write the protected anchor on a later turn.
   await start();
   const resumed = await projectMessages([protectedTurn,{...a1,timestamp:0},u1]);
-  assert.equal(resumed.length, 4);
+  assert.equal(resumed.length, 3);
   assert.match(resumed.at(-1).content, /Status: task_error/);
   const disk = JSON.parse(readFileSync(join(scratch,readdirSync(scratch)[0]),'utf8'));
   assert.equal(disk.entries.length, 1);
   assert.equal(disk.entries[0].timestamp, u1.timestamp);
-  assert.match((await projectMessages([u1]))[1].content, /Status: task_error/);
+  assert.match((await projectMessages([u1]))[0].content, /Status: task_error/);
   task='planning';
   const first=(await start()).systemPrompt;
   const firstMessages=await projectMessages([u1]);
-  assert.equal(firstMessages.length,2);
-  assert.match(firstMessages[1].content,/Plan first/);
+  assert.equal(firstMessages.length,1);
+  assert.match(firstMessages[0].content,/Plan first[\s\S]*\n\nstart$/);
+  assert.equal(u1.content,'start');
   assert.deepEqual(await projectMessages(firstMessages),firstMessages);
   gitState='modified';memory='new memory';
   assert.equal((await start()).systemPrompt,first);
   const second=await projectMessages([u1,a1,u2]);
-  assert.deepEqual(second.slice(0,2),firstMessages);
-  assert.equal(second.length,4);
+  assert.deepEqual(second.slice(0,1),firstMessages);
+  assert.deepEqual(second.slice(1),[a1,u2]);
   task='in_progress';
   await handlers.get('before_agent_start')({systemPrompt:base, prompt:'NO-TRELLIS'},ctx);
   assert.deepEqual(await projectMessages([u1,a1,u2]),second);
   assert.equal((await start()).systemPrompt,first);
   const third=await projectMessages([u1,a1,u2,u3]);
-  assert.deepEqual(third.slice(0,4),second);
+  assert.deepEqual(third.slice(0,3),second);
   assert.match(third.at(-1).content,/Implement/);
   assert.equal(memoryCalls,1);assert.equal(phaseCalls,1);
   handlers=register();
@@ -248,7 +332,7 @@ test('startup stays stable while changed task reminders replay at their original
   task='planning';
   await start();
   const retry=await projectMessages([u1,a1,u2,u3]);
-  assert.deepEqual(retry.slice(0,4),third.slice(0,4));
+  assert.deepEqual(retry.slice(0,3),third.slice(0,3));
   assert.match(retry.at(-1).content,/Plan first/);
   task='in_progress';
   await start();
@@ -256,7 +340,7 @@ test('startup stays stable while changed task reminders replay at their original
   const u4={role:'user',content:'after compact',timestamp:5};
   await start();
   const compacted=await projectMessages([u4]);
-  assert.equal(compacted.length,2);assert.match(compacted[1].content,/Implement/);
+  assert.equal(compacted.length,1);assert.match(compacted[0].content,/Implement/);
   writeFileSync(join(cwd,'wiki','memory-models.yaml'),'enabled: false');memory='';
   const disabled=(await start()).systemPrompt;
   assert.doesNotMatch(disabled,/<trellis-memory>/);
@@ -273,12 +357,12 @@ test('startup stays stable while changed task reminders replay at their original
   assert.equal(memoryCalls,4);
   const summary={role:'compactionSummary',summary:'prior work',timestamp:6};
   const compactedSummary=await projectMessages([summary]);
-  assert.equal(compactedSummary.length,2);assert.match(compactedSummary[1].content,/Implement/);
+  assert.equal(compactedSummary.length,1);assert.match(compactedSummary[0].summary,/Implement/);
   assert.deepEqual(await projectMessages(compactedSummary),compactedSummary);
   const unrelated={...ctx,sessionManager:{getSessionId:()=> 'other-session'}};
   assert.deepEqual((await handlers.get('context')({messages:third},unrelated)).messages,[u1,a1,u2,u3]);
   writeFileSync(join(project,'project.json'),JSON.stringify({name:'sample',codeRoot:cwd,gitCommonDir:project}));
-  assert.match((await start()).systemPrompt,/Project resolution failed/);
+  assert.equal(await start(),undefined);
   assert.deepEqual(await projectMessages(third),[u1,a1,u2,u3]);
 });
 

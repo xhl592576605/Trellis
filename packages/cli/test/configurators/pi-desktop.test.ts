@@ -25,6 +25,7 @@ describe("PI-Desktop platform templates", () => {
 describe("Trellis Wiki plugin updates", () => {
   it.each([
     ["installed", "0.1.3", "upgrade in place", true],
+    ["installed", "0.1.14", "0.1.15.piplug", true],
     ["marketplace", "0.1.3", "Check for updates", false],
     ["marketplace", "0.1.4", "auto-update", false],
     ["installed", "1.0.0", "1.0.0", false],
